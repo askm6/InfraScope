@@ -286,3 +286,89 @@ def test_aceptar_generacion_propia_valida(fotovoltaica, eolica):
 
     assert cpd.fv_propia_mw == fotovoltaica
     assert cpd.eolica_propia_mw == eolica
+
+
+@pytest.mark.parametrize(
+    "campo, valor, error",
+    [
+        ("consumo_anual_previsto_mwh", -1, ValueError),
+        ("potencia_maxima_mw", 0, ValueError),
+        ("agua_refrigeracion_l_dia", -1, ValueError),
+        ("wue_l_kwh", -1, ValueError),
+        ("trafico_medio_gbps", -1, ValueError),
+        ("trafico_pico_gbps", 0, ValueError),
+        ("operadores_requeridos", 0, ValueError),
+        ("latencia_max_ms", 0, ValueError),
+        ("inversion_inicial_eur", 0, ValueError),
+        ("coste_operativo_previsto_eur_anio", -1, ValueError),
+        ("vida_util_anios", 0, ValueError),
+        ("personal", -1, ValueError),
+        ("operadores_requeridos", 1.5, TypeError),
+        ("personal", True, TypeError),
+        ("inversion_inicial_eur", "450", TypeError),
+        ("wue_l_kwh", float("nan"), ValueError),
+        ("latencia_max_ms", float("inf"), ValueError),
+        ("wue_l_kwh", None, TypeError),
+    ],
+)
+def test_rechazar_entradas_adicionales_invalidas(
+    campo, valor, error
+):
+    parametros = {
+        "potencia_ti_mw": 30,
+        "pue": 1.35,
+        "renovable_requerida_pct": 70,
+    }
+    parametros[campo] = valor
+
+    with pytest.raises(error, match=campo):
+        CPD(**parametros)
+
+
+@pytest.mark.parametrize(
+    "campo",
+    [
+        "consumo_anual_previsto_mwh",
+        "potencia_maxima_mw",
+        "agua_refrigeracion_l_dia",
+        "coste_operativo_previsto_eur_anio",
+    ],
+)
+def test_aceptar_entrada_opcional_sin_especificar(campo):
+    parametros = {
+        "potencia_ti_mw": 30,
+        "pue": 1.35,
+        "renovable_requerida_pct": 70,
+    }
+    parametros[campo] = None
+
+    cpd = CPD(**parametros)
+
+    assert getattr(cpd, campo) is None
+
+
+def test_aceptar_ceros_y_traficos_iguales():
+    cpd = CPD(
+        potencia_ti_mw=30,
+        pue=1.35,
+        renovable_requerida_pct=70,
+        wue_l_kwh=0,
+        personal=0,
+        trafico_medio_gbps=100,
+        trafico_pico_gbps=100,
+    )
+
+    assert cpd.wue_l_kwh == 0
+    assert cpd.personal == 0
+    assert cpd.trafico_medio_gbps == cpd.trafico_pico_gbps
+
+
+def test_rechazar_trafico_medio_superior_al_pico():
+    with pytest.raises(ValueError, match="trafico_medio_gbps"):
+        CPD(
+            potencia_ti_mw=30,
+            pue=1.35,
+            renovable_requerida_pct=70,
+            trafico_medio_gbps=200,
+            trafico_pico_gbps=100,
+        )

@@ -39,6 +39,22 @@ class CPD:
     fv_propia_mw: float = 5
     eolica_propia_mw: float = 0
 
+    consumo_anual_previsto_mwh: float | None = None
+    potencia_maxima_mw: float | None = None
+
+    agua_refrigeracion_l_dia: float | None = None
+    wue_l_kwh: float = 1.2
+
+    trafico_medio_gbps: float = 400
+    trafico_pico_gbps: float = 1200
+    operadores_requeridos: int = 3
+    latencia_max_ms: float = 10
+
+    inversion_inicial_eur: float = 450_000_000
+    coste_operativo_previsto_eur_anio: float | None = None
+    vida_util_anios: int = 20
+    personal: int = 120
+
     def __post_init__(self):
         """Comprueba los rangos de los parámetros numéricos."""
 
@@ -106,3 +122,72 @@ class CPD:
         for campo, valor in valores_no_negativos.items():
             if valor < 0:
                 raise ValueError(f"{campo} must be non-negative.")
+
+        numeros_adicionales = {
+            "wue_l_kwh": self.wue_l_kwh,
+            "trafico_medio_gbps": self.trafico_medio_gbps,
+            "trafico_pico_gbps": self.trafico_pico_gbps,
+            "latencia_max_ms": self.latencia_max_ms,
+            "inversion_inicial_eur": self.inversion_inicial_eur,
+        }
+
+        numeros_opcionales = {
+            "consumo_anual_previsto_mwh": self.consumo_anual_previsto_mwh,
+            "potencia_maxima_mw": self.potencia_maxima_mw,
+            "agua_refrigeracion_l_dia": self.agua_refrigeracion_l_dia,
+            "coste_operativo_previsto_eur_anio":
+                self.coste_operativo_previsto_eur_anio,
+        }
+
+        for campo, valor in numeros_opcionales.items():
+            if valor is not None:
+                numeros_adicionales[campo] = valor
+
+        for campo, valor in numeros_adicionales.items():
+            if isinstance(valor, bool) or not isinstance(
+                valor, (int, float)
+            ):
+                raise TypeError(f"{campo} must be a number.")
+
+            if not isfinite(valor):
+                raise ValueError(f"{campo} must be finite.")
+
+            if valor < 0:
+                raise ValueError(f"{campo} must be non-negative.")
+
+        positivos = {
+            "trafico_pico_gbps": self.trafico_pico_gbps,
+            "latencia_max_ms": self.latencia_max_ms,
+            "inversion_inicial_eur": self.inversion_inicial_eur,
+        }
+
+        if self.potencia_maxima_mw is not None:
+            positivos["potencia_maxima_mw"] = self.potencia_maxima_mw
+
+        for campo, valor in positivos.items():
+            if valor == 0:
+                raise ValueError(f"{campo} must be greater than 0.")
+
+        enteros_adicionales = {
+            "operadores_requeridos": self.operadores_requeridos,
+            "vida_util_anios": self.vida_util_anios,
+            "personal": self.personal,
+        }
+
+        for campo, valor in enteros_adicionales.items():
+            if isinstance(valor, bool) or not isinstance(valor, int):
+                raise TypeError(f"{campo} must be an integer.")
+
+            if valor < 0:
+                raise ValueError(f"{campo} must be non-negative.")
+
+        if self.operadores_requeridos == 0:
+            raise ValueError("operadores_requeridos must be greater than 0.")
+
+        if self.vida_util_anios == 0:
+            raise ValueError("vida_util_anios must be greater than 0.")
+
+        if self.trafico_medio_gbps > self.trafico_pico_gbps:
+            raise ValueError(
+                "trafico_medio_gbps must not exceed trafico_pico_gbps."
+            )
