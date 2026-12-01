@@ -29,6 +29,8 @@ class CPD:
     refrigeracion: Refrigeracion = Refrigeracion.EVAPORATIVA
 
     def __post_init__(self):
+        """Comprueba los rangos de los parámetros numéricos."""
+
         if not isinstance(self.tier, Tier):
             raise TypeError("tier must be a Tier.")
 
@@ -42,7 +44,6 @@ class CPD:
             "pue": self.pue,
             "renovable_requerida_pct": self.renovable_requerida_pct,
         }
-        """Comprueba los rangos de los parámetros numéricos."""
 
         for campo, valor in parametros.items():
             if isinstance(valor, bool) or not isinstance(
