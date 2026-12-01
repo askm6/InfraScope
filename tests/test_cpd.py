@@ -58,7 +58,16 @@ def test_aceptar_limites_validos(renovables):
 
 @pytest.mark.parametrize(
     "campo",
-    ["potencia_ti_mw", "pue", "renovable_requerida_pct"],
+    [
+        "potencia_ti_mw",
+        "pue",
+        "renovable_requerida_pct",
+        "superficie_m2",
+        "almacenamiento_pb",
+        "capacidad_tflops",
+        "fv_propia_mw",
+        "eolica_propia_mw",
+    ],
 )
 @pytest.mark.parametrize(
     "valor, error",
@@ -150,3 +159,130 @@ def test_rechazar_refrigeracion_sin_convertir_o_invalida(
             renovable_requerida_pct=70,
             refrigeracion=refrigeracion,
         )
+
+
+@pytest.mark.parametrize(
+    "campo",
+    ["salas_tecnicas", "racks", "servidores"],
+)
+@pytest.mark.parametrize(
+    "valor, error",
+    [
+        (2.5, TypeError),
+        ("2", TypeError),
+        (True, TypeError),
+        (0, ValueError),
+        (-1, ValueError),
+    ],
+)
+def test_rechazar_cantidades_invalidas(campo, valor, error):
+    parametros = {
+        "potencia_ti_mw": 30,
+        "pue": 1.35,
+        "renovable_requerida_pct": 70,
+    }
+    parametros[campo] = valor
+
+    with pytest.raises(error, match=campo):
+        CPD(**parametros)
+
+
+@pytest.mark.parametrize(
+    "salas, racks, servidores",
+    [
+        (1, 1, 1),
+        (8, 2000, 40000),
+        (2, 20, 100),
+    ],
+)
+def test_aceptar_cantidades_validas(salas, racks, servidores):
+    cpd = CPD(
+        potencia_ti_mw=30,
+        pue=1.35,
+        renovable_requerida_pct=70,
+        salas_tecnicas=salas,
+        racks=racks,
+        servidores=servidores,
+    )
+
+    assert cpd.salas_tecnicas == salas
+    assert cpd.racks == racks
+    assert cpd.servidores == servidores
+
+
+@pytest.mark.parametrize(
+    "campo, valor",
+    [
+        ("superficie_m2", 0),
+        ("superficie_m2", -1),
+        ("almacenamiento_pb", -1),
+        ("capacidad_tflops", -1),
+    ],
+)
+def test_rechazar_dimensiones_fuera_de_rango(campo, valor):
+    parametros = {
+        "potencia_ti_mw": 30,
+        "pue": 1.35,
+        "renovable_requerida_pct": 70,
+    }
+    parametros[campo] = valor
+
+    with pytest.raises(ValueError, match=campo):
+        CPD(**parametros)
+
+
+@pytest.mark.parametrize(
+    "superficie, almacenamiento, proceso",
+    [
+        (1, 0, 0),
+        (20000, 200, 500000),
+    ],
+)
+def test_aceptar_dimensiones_validas(
+    superficie, almacenamiento, proceso
+):
+    cpd = CPD(
+        potencia_ti_mw=30,
+        pue=1.35,
+        renovable_requerida_pct=70,
+        superficie_m2=superficie,
+        almacenamiento_pb=almacenamiento,
+        capacidad_tflops=proceso,
+    )
+
+    assert cpd.superficie_m2 == superficie
+    assert cpd.almacenamiento_pb == almacenamiento
+    assert cpd.capacidad_tflops == proceso
+
+
+@pytest.mark.parametrize(
+    "campo",
+    ["fv_propia_mw", "eolica_propia_mw"],
+)
+def test_rechazar_generacion_propia_negativa(campo):
+    parametros = {
+        "potencia_ti_mw": 30,
+        "pue": 1.35,
+        "renovable_requerida_pct": 70,
+    }
+    parametros[campo] = -1
+
+    with pytest.raises(ValueError, match=campo):
+        CPD(**parametros)
+
+
+@pytest.mark.parametrize(
+    "fotovoltaica, eolica",
+    [(0, 0), (5, 0), (0, 2.5)],
+)
+def test_aceptar_generacion_propia_valida(fotovoltaica, eolica):
+    cpd = CPD(
+        potencia_ti_mw=30,
+        pue=1.35,
+        renovable_requerida_pct=70,
+        fv_propia_mw=fotovoltaica,
+        eolica_propia_mw=eolica,
+    )
+
+    assert cpd.fv_propia_mw == fotovoltaica
+    assert cpd.eolica_propia_mw == eolica
