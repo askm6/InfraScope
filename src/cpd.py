@@ -1,5 +1,20 @@
 from dataclasses import dataclass
+from enum import Enum
 from math import isfinite
+
+
+class Tier(Enum):
+    TIER_I = 1
+    TIER_II = 2
+    TIER_III = 3
+    TIER_IV = 4
+
+
+class Refrigeracion(Enum):
+    AIRE = "aire"
+    EVAPORATIVA = "evaporativa"
+    ADIABATICA = "adiabatica"
+    INMERSION = "inmersion"
 
 
 @dataclass
@@ -10,14 +25,24 @@ class CPD:
     pue: float
     renovable_requerida_pct: float
 
+    tier: Tier = Tier.TIER_III
+    refrigeracion: Refrigeracion = Refrigeracion.EVAPORATIVA
+
     def __post_init__(self):
-        """Comprueba los rangos de los parámetros numéricos."""
+        if not isinstance(self.tier, Tier):
+            raise TypeError("tier must be a Tier.")
+
+        if not isinstance(self.refrigeracion, Refrigeracion):
+            raise TypeError(
+                "refrigeracion must be a Refrigeracion."
+            )
 
         parametros = {
             "potencia_ti_mw": self.potencia_ti_mw,
             "pue": self.pue,
             "renovable_requerida_pct": self.renovable_requerida_pct,
         }
+        """Comprueba los rangos de los parámetros numéricos."""
 
         for campo, valor in parametros.items():
             if isinstance(valor, bool) or not isinstance(

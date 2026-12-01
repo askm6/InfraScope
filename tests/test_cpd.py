@@ -1,6 +1,6 @@
 import pytest
 
-from src.cpd import CPD
+from src.cpd import CPD, Refrigeracion, Tier
 
 
 def test_crear_cpd_valido():
@@ -83,3 +83,70 @@ def test_rechazar_valores_no_numericos_o_no_finitos(
 
     with pytest.raises(error, match=campo):
         CPD(**parametros)
+
+
+@pytest.mark.parametrize(
+    "tier",
+    [
+        Tier.TIER_I,
+        Tier.TIER_II,
+        Tier.TIER_III,
+        Tier.TIER_IV,
+    ],
+)
+def test_aceptar_tier_valido(tier):
+    cpd = CPD(
+        potencia_ti_mw=30,
+        pue=1.35,
+        renovable_requerida_pct=70,
+        tier=tier,
+    )
+
+    assert cpd.tier is tier
+
+
+@pytest.mark.parametrize("tier", [0, 3, 5, "III", True])
+def test_rechazar_tier_sin_convertir_o_invalido(tier):
+    with pytest.raises(TypeError, match="tier"):
+        CPD(
+            potencia_ti_mw=30,
+            pue=1.35,
+            renovable_requerida_pct=70,
+            tier=tier,
+        )
+
+
+@pytest.mark.parametrize(
+    "refrigeracion",
+    [
+        Refrigeracion.AIRE,
+        Refrigeracion.EVAPORATIVA,
+        Refrigeracion.ADIABATICA,
+        Refrigeracion.INMERSION,
+    ],
+)
+def test_aceptar_refrigeracion_valida(refrigeracion):
+    cpd = CPD(
+        potencia_ti_mw=30,
+        pue=1.35,
+        renovable_requerida_pct=70,
+        refrigeracion=refrigeracion,
+    )
+
+    assert cpd.refrigeracion is refrigeracion
+
+
+@pytest.mark.parametrize(
+    "refrigeracion",
+    ["aire", "desconocida", None, True, 1],
+)
+def test_rechazar_refrigeracion_sin_convertir_o_invalida(
+    refrigeracion,
+):
+    with pytest.raises(TypeError, match="refrigeracion"):
+        CPD(
+            potencia_ti_mw=30,
+            pue=1.35,
+            renovable_requerida_pct=70,
+            refrigeracion=refrigeracion,
+        )
