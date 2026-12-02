@@ -32,8 +32,11 @@ src/
                               ver docs/movilidad_laboral.md
   warehouse.py                Data Warehouse en DuckDB con modelo en estrella
                               (data/warehouse.duckdb), ver docs/almacenamiento.md
-  modelos.py, simulador.py, dashboard.py
-                              pendientes (todavía vacíos, ver las issues)
+  dashboard.py                arranque del cuadro de mandos (streamlit run src/dashboard.py)
+  cuadro_mandos/              el cuadro de mandos: mapa, tarjetas, menú del proyecto, ranking
+                              y estilo; preparar_datos.py saca sus datos de la capa Gold y
+                              modelos_reales.py es donde se conectan los modelos (issue #79)
+  modelos.py, simulador.py    pendientes (todavía vacíos, ver las issues)
 tests/                        tests automáticos (python -m pytest)
 comprobar_datos.py            comprueba que los datos generados están completos y cuadran
 run_pipeline.py               ejecuta descargas, limpiezas, la tabla única y el paso a Parquet
@@ -180,13 +183,27 @@ con.sql("SELECT * FROM fact_indicadores_municipio LIMIT 5").df()
 Las tablas, el grano de cada una y consultas de ejemplo están en
 [docs/almacenamiento.md](docs/almacenamiento.md).
 
-### 6. Cuadro de mandos (pendiente)
+### 6. Cuadro de mandos
 
-`src/dashboard.py` todavía está vacío. Cuando esté hecho se abrirá con:
+Mapa de España por provincias con la nota de su mejor municipio, la ficha de cada provincia con
+sus municipios, el ranking de las 52 provincias (con descarga en CSV) y el menú «Tu proyecto» para
+elegir la inversión, los años, la refrigeración y la prioridad.
+
+Primero se preparan sus datos desde la capa Gold (una vez, o cuando cambien los datos):
+
+```powershell
+python -m src.cuadro_mandos.preparar_datos
+```
+
+Y se abre con:
 
 ```powershell
 streamlit run src/dashboard.py
 ```
+
+En el círculo de perfil (arriba a la derecha) se cambia entre **Vista previa** (nota y costes
+provisionales) y **Real** (los modelos del proyecto, que se conectan en
+`src/cuadro_mandos/modelos_reales.py`, ver la issue #79), y entre modo oscuro y claro.
 
 ## Cómo trabajamos (issues, ramas y pull requests)
 

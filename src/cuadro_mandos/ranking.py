@@ -1,0 +1,86 @@
+"""Pantalla de ranking: todas las provincias de la mejor a la peor, con filtro y descarga en CSV.
+
+Cada fila se puede pulsar para ver esa provincia en el mapa. Las filas son HTML propio (no
+st.dataframe) para que cambien de colores con el modo claro/oscuro.
+"""
+from html import escape
+
+import streamlit as st
+
+from src.cuadro_mandos import componentes as ui
+from src.cuadro_mandos import estado
+from src.cuadro_mandos.datos import c
+
+TODAS = "Todas las comunidades"
+
+CSS = """
+<style>
+.fila-ranking { display: grid; grid-template-columns: 34px 1.25fr 1fr 64px 1.35fr 96px; gap: 14px; align-items: center;
+  padding: 11px 12px; border-bottom: 1px solid var(--borde); font-size: 0.86rem; border-radius: 10px;
+  transition-property: background-color; transition-duration: 150ms; }
+.fila-ranking.cabecera { font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--suave);
+  font-weight: 600; border-bottom-color: var(--borde-fuerte); border-radius: 0; padding-top: 4px; }
+.fila-ranking { padding: 7px 12px; transition-property: background-color, transform; transition-duration: 180ms; }
+.fila-ranking .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 0.72rem;
+  font-weight: 700; color: var(--suave); background: var(--campo); box-shadow: inset 0 0 0 1px var(--borde);
+  font-variant-numeric: tabular-nums; }
+.fila-ranking.cabecera .n, .fila-ranking.cabecera span:first-child { background: none; box-shadow: none; }
+.fila-ranking .n.p1 { background: linear-gradient(145deg, #fff1a6, #e2b100); color: #3b2c00; box-shadow: 0 3px 10px -3px #e2b100; }
+.fila-ranking .n.p2 { background: linear-gradient(145deg, #f4f6fa, #a7b0be); color: #1e2633; box-shadow: none; }
+.fila-ranking .n.p3 { background: linear-gradient(145deg, #f5c9a0, #b7733e); color: #3a1f08; box-shadow: none; }
+.fila-ranking .pista { height: 6px; }
+[class*="st-key-fila_r_"]:hover .fila-ranking { transform: translateX(3px); }
+/* Sin el hueco de Streamlit entre filas (cada fila va dentro de su envoltorio stLayoutWrapper) */
+.st-key-vista_ranking [data-testid="stLayoutWrapper"]:has(> [class*="st-key-fila_r_"])
+  + [data-testid="stLayoutWrapper"]:has(> [class*="st-key-fila_r_"]) { margin-top: -1rem; }
+.fila-ranking .muestra { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 7px; }
+.fila-ranking .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fila-ranking .pista { height: 4px; border-radius: 4px; background: var(--borde); overflow: hidden; }
+.fila-ranking .pista div { height: 100%; border-radius: 4px; background: var(--acento); }
+.fila-ranking .sub { color: var(--tenue); font-size: 0.74rem; margin-top: 2px; }
+.fila-ranking code { font-family: 'JetBrains Mono', monospace; font-size: 0.74rem; color: var(--suave); background: none; padding: 0; }
+[class*="st-key-fila_r_"]:hover .fila-ranking { background: var(--acento-suave); }
+.fila-ranking.top { background: linear-gradient(90deg, color-mix(in srgb, var(--oro) 14%, transparent), transparent 70%);
+  box-shadow: inset 3px 0 0 var(--oro); border-radius: 4px 10px 10px 4px; }
+[class*="st-key-fila_r_"]:hover .fila-ranking.top { background: color-mix(in srgb, var(--oro) 18%, transparent); }
+</style>"""
+
+
+def _fila(f, estilo):
+    # Medallas para los 3 primeros y barra del color de su nota; el n.º 1, resaltado (fila y barra)
+    top = " top" if f["posicion"] == 1 else ""
+    return (f"<div class='fila-ranking{top}' style='--i:{f['posicion']}'><span class='n p{f['posicion']}'>{f['posicion']}</span>"
+            f"<span><b>{escape(f['provincia'])}</b><div class='sub'>{escape(str(f['ccaa']))}</div></span>"
+            f"<div class='pista'><div style='width:{f['nota'] * 10:.0f}%;background:{estilo.hex_nota(f['nota'], primero=f['posicion'] == 1)}'></div></div>"
+            f"<span class='num'><b>{ui.numero(f['nota'])}</b></span>"
+            f"<span>{escape(f['municipio_recomendado'])}<div class='sub'>"
+            f"<code>{c.coordenadas_texto(f['latitud'], f['longitud'])}</code></div></span>"
+            f"<span class='num'>{ui.numero(f['coste_operativo_meur'])} M€</span></div>")
+
+
+CABECERA = ("<div class='fila-ranking cabecera'><span>#</span><span>Provincia</span><span>Nota</span><span></span>"
+            "<span>Mejor sitio y coordenadas</span><span class='num'>Energía y agua</span></div>")
+
+
+def _csv(filtrado):
+    tabla = filtrado[["posicion", "provincia", "ccaa", "nota", "semaforo", "municipio_recomendado", "latitud",
+                      "longitud", "coste_operativo_meur"]]
+    return tabla.to_csv(index=False).encode("utf-8-sig")
+
+
+def dibujar(proyecto, ranking, estilo):
+    with st.container(key="vista_ranking"):
+        ui.html(f"{CSS}<div class='cejilla'>Con {proyecto.inversion_meur:.0f} M€ a {proyecto.anios} años</div>"
+                "<div class='titular'>Las 52 provincias, <em>de mejor a peor</em></div>"
+                "<div class='aviso' style='margin:2px 0 14px'>Pulsa una fila para verla en el mapa. La nota de cada "
+                "provincia es la de su mejor municipio.</div>")
+        filtro, _, descarga = st.columns([1.3, 1.2, 0.8], vertical_alignment="bottom")
+        comunidad = filtro.selectbox("Comunidad", [TODAS, *sorted(ranking["ccaa"].dropna().unique())],
+                                     label_visibility="collapsed")
+        filtrado = ranking if comunidad == TODAS else ranking[ranking["ccaa"] == comunidad]
+        descarga.download_button("Descargar CSV", _csv(filtrado), file_name="ranking_provincias.csv",
+                                 mime="text/csv", icon=":material/download:", use_container_width=True)
+        ui.html(CABECERA)
+        for _, f in filtrado.iterrows():
+            ui.fila_pulsable(f"r_{f['codigo_provincia']}", _fila(f, estilo), f"Ver {f['provincia']} en el mapa",
+                             estado.elegir_provincia, (f["codigo_provincia"],))

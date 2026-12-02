@@ -1,0 +1,330 @@
+"""Tests del cuadro de mandos con AppTest (sin navegador).
+
+Necesitan los datos que prepara `python -m src.cuadro_mandos.preparar_datos`; sin ellos se saltan."""
+import json
+import math
+import re
+
+from pathlib import Path
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from src.cuadro_mandos import contrato, estado
+from src.cuadro_mandos.datos import c
+from src.cuadro_mandos.estilo import CLAVE_ESTILO, Estilo
+
+TIEMPO = 60
+FILAS_ESPANA = 10
+
+
+ARRANQUE = Path(__file__).resolve().parents[1] / "src" / "dashboard.py"
+pytestmark = pytest.mark.skipif(not (contrato.DATOS / "municipios_puntuacion.parquet").exists(),
+                                reason="faltan los datos: python -m src.cuadro_mandos.preparar_datos")
+
+
+def arrancar():
+    return AppTest.from_file(str(ARRANQUE), default_timeout=TIEMPO).run()
+
+
+def filas_pulsables(at):
+    return [b for b in at.button if b.key and b.key.startswith("boton_")]
+
+
+def texto(at):
+    return " ".join(m.value for m in at.markdown)
+
+
+def test_carga_sin_errores_y_muestra_las_mejores_provincias():
+    at = arrancar()
+    assert not at.exception
+    assert len(filas_pulsables(at)) == FILAS_ESPANA + 1               # + la tarjeta del mejor sitio de España
+    assert "Mejor sitio de España" in texto(at)
+    assert "Mejores provincias" in texto(at)
+    assert not at.get("code")                                       # sin tarjeta hasta pulsar una provincia
+
+
+def test_pulsar_una_provincia_abre_su_tarjeta_y_cerrarla():
+    at = arrancar()
+    filas_pulsables(at)[1].click().run()
+    assert not at.exception
+    assert at.session_state[estado.PROVINCIA] is not None
+    assert "Por qué saca esta nota" in texto(at)
+    assert re.search(r"\d+\.\d{5}, -?\d+\.\d{5}", texto(at))         # coordenadas para copiar
+    assert not at.get("code")                                     # sin st.code: congelaba la página al abrirla
+    at.button(key="cerrar").click().run()
+    assert at.session_state[estado.PROVINCIA] is None
+
+
+def test_elegir_otro_municipio_de_la_provincia():
+    at = arrancar()
+    filas_pulsables(at)[0].click().run()
+    filas_pulsables(at)[2].click().run()
+    assert not at.exception
+    assert at.session_state[estado.MUNICIPIO] is not None
+    assert "elegido en el mapa" in texto(at)
+
+
+def test_la_provincia_se_ve_plana_con_sus_mejores_sitios_numerados():
+    at = arrancar()
+    filas_pulsables(at)[0].click().run()
+    assert not at.exception
+    mapa_json = at.get("deck_gl_json_chart")[0].proto.json
+    assert '"pitch":0' in mapa_json                                   # plana, desde arriba
+    assert '"numero":"1"' in mapa_json and "borde_provincia" in mapa_json
+    assert "mejores sitios" in texto(at) and "Protegido" in texto(at)       # leyenda en fila, arriba
+
+
+def test_cambiar_la_prioridad_cambia_el_orden():
+    at = arrancar()
+    antes = [b.label for b in filas_pulsables(at)]
+    at.button_group(key="prioridad").set_value(c.Prioridad.CONECTIVIDAD).run()
+    assert not at.exception
+    assert [b.label for b in filas_pulsables(at)] != antes
+
+
+def filas_ranking(at):
+    return [b for b in at.button if b.key and b.key.startswith("boton_r_")]
+
+
+def test_ranking_con_las_52_provincias_y_descarga_csv():
+    at = arrancar()
+    at.button_group(key=estado.PANTALLA).set_value(estado.Pantalla.RANKING).run()
+    assert not at.exception
+    assert len(filas_ranking(at)) == 52
+    assert at.get("download_button")
+
+
+def test_pulsar_una_fila_del_ranking_la_abre_en_el_mapa():
+    at = arrancar()
+    at.button_group(key=estado.PANTALLA).set_value(estado.Pantalla.RANKING).run()
+    next(b for b in filas_ranking(at) if b.key == "boton_r_28").click().run()
+    assert not at.exception
+    assert at.session_state[estado.PROVINCIA] == "28"
+    assert at.session_state[estado.PANTALLA] is estado.Pantalla.MAPA
+
+
+def test_el_mapa_de_espana_escribe_el_nombre_y_la_nota_de_cada_provincia():
+    at = arrancar()
+    mapa_json = at.get("deck_gl_json_chart")[0].proto.json
+    assert '"texto":"Burgos"' in mapa_json and '"texto":"10,0"' in mapa_json   # nombre y, debajo, su nota
+    assert "recuadro_canarias" in mapa_json and "mejor_insignia" in mapa_json  # Canarias en su recuadro; la n.º 1, señalada
+    assert not [b for b in at.button if b.key == "ir_a_canarias"]
+
+
+def test_el_menu_del_proyecto_cambia_inversion_y_refrigeracion():
+    at = arrancar()
+    at.select_slider(key="inversion").set_value(100).run()           # un solo deslizador, con paradas
+    assert not at.exception
+    assert at.select_slider(key="inversion").value == 100
+    at.button_group(key="refrigeracion").set_value(c.Refrigeracion.INMERSION).run()
+    assert not at.exception
+    assert at.session_state["refrigeracion"] is c.Refrigeracion.INMERSION
+    assert "Lo que más pesa" in texto(at) and "mil m³/año" in texto(at)          # pista y resultado del menú
+
+
+def test_el_mapa_va_ligero_sin_mapa_base_ni_filtros():
+    at = arrancar()
+    mapa_json = at.get("deck_gl_json_chart")[0].proto.json
+    assert '"mapStyle":"__MAP_STYLE__"' in mapa_json                   # sin el segundo motor de mapas debajo
+    assert '"doubleClickZoom":false' in mapa_json                      # el doble clic no hace saltar el mapa
+    assert '"id":"sombra"' in mapa_json                                # la sombra es una imagen fija
+    assert not [h for h in at.get("html") if "drop-shadow" in h.proto.body]
+
+
+def test_el_boton_cambia_entre_modo_oscuro_y_claro():
+    at = arrancar()
+    assert Estilo.OSCURO.paleta.fondo in at.get("html")[0].proto.body
+    at.button_group(key=CLAVE_ESTILO).set_value(Estilo.CLARO).run()
+    assert not at.exception
+    assert Estilo.CLARO.paleta.fondo in at.get("html")[0].proto.body
+
+
+def _capa(at, prefijo):
+    capas = json.loads(at.get("deck_gl_json_chart")[0].proto.json)["layers"]
+    return next(capa for capa in capas if capa["id"].startswith(prefijo))
+
+
+def _con_el_color_del_numero_1(filas):
+    top = [*Estilo.OSCURO.paleta.torre_mejor, 255]
+    return {f["titulo"] for f in filas if f["color"] == top}               # una provincia puede ir en varios trozos
+
+
+def test_el_numero_1_es_el_unico_con_el_amarillo_mas_fuerte():
+    at = arrancar()
+    assert _con_el_color_del_numero_1(_capa(at, "provincias")["data"]) == {"Burgos"}
+
+
+def test_los_de_un_mismo_color_no_son_iguales_sino_un_degradado():
+    at = arrancar()
+    muy = [f["color"] for f in _capa(at, "provincias")["data"] if "Muy recomendable" in f["linea1"]]
+    assert len({tuple(color) for color in muy}) > 5                     # no todo el amarillo es el mismo
+    filas_pulsables(at)[0].click().run()
+    municipios = _capa(at, "municipios")["data"]
+    assert len({tuple(f["color"]) for f in municipios}) > 10              # dentro de la provincia, también
+
+
+def _luminosidad(rgb):
+    lineal = [(v / 255) / 12.92 if v / 255 <= 0.04045 else ((v / 255 + 0.055) / 1.055) ** 2.4 for v in rgb]
+    return 0.2126 * lineal[0] + 0.7152 * lineal[1] + 0.0722 * lineal[2]
+
+
+def _distancias_al_fondo(estilo, notas):
+    fondo = _luminosidad(tuple(int(estilo.paleta.fondo[i:i + 2], 16) for i in (1, 3, 5)))
+    return [abs(_luminosidad(estilo.rgb_nota(n)) - fondo) for n in notas]
+
+
+def _crece(valores):
+    return all(a < b for a, b in zip(valores, valores[1:]))
+
+
+def test_dentro_de_cada_color_cuanto_mejor_la_nota_mas_fuerte():
+    for tramo in ((0.5, 2.5, 4.5), (5.2, 6.0, 6.8), (7.2, 8.5, 9.8)):           # morado, turquesa y amarillo
+        assert _crece(_distancias_al_fondo(Estilo.CLARO, tramo)), tramo     # (en oscuro, los mismos colores)
+
+
+def _oklch(rgb):
+    """(luz, viveza, tono) de un color: OKLCH, el espacio en el que está calculada la rampa."""
+    lineal = [(v / 255) / 12.92 if v / 255 <= 0.04045 else ((v / 255 + 0.055) / 1.055) ** 2.4 for v in rgb]
+    r, g, b = lineal
+    l, m, s = ((0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3),
+               (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3),
+               (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3))
+    luz = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
+    a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
+    bb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+    return luz, math.hypot(a, bb), math.degrees(math.atan2(bb, a)) % 360
+
+
+def test_en_oscuro_el_mapa_lleva_los_mismos_colores_que_en_claro():
+    oscuro, claro = Estilo.OSCURO.paleta, Estilo.CLARO.paleta
+    assert oscuro.rampa == claro.rampa
+    assert (oscuro.torre_mejor, oscuro.descartado, oscuro.rayas) == (claro.torre_mejor, claro.descartado, claro.rayas)
+
+
+def test_el_amarillo_flojo_es_dorado_y_no_mostaza_sucia():
+    assert 78 <= _oklch(Estilo.OSCURO.rgb_nota(7))[2] <= 92          # tono dorado (el oliva va de 95 en adelante)
+
+
+def _diferencia(rgb1, rgb2):
+    """Diferencia entre dos colores (ΔE en OKLab): por debajo de 0,15 cuesta distinguirlos a simple vista."""
+    puntos = []
+    for luz, viveza, tono in (_oklch(rgb1), _oklch(rgb2)):
+        puntos.append((luz, viveza * math.cos(math.radians(tono)), viveza * math.sin(math.radians(tono))))
+    return math.dist(*puntos)
+
+
+def test_el_lila_y_el_turquesa_se_distinguen_bien():
+    estilo = Estilo.CLARO                                              # (en oscuro, los mismos colores)
+    assert _diferencia(estilo.rgb_nota(4.9), estilo.rgb_nota(5.0)) >= 0.15    # justo en el cambio de clase
+    assert _diferencia(estilo.rgb_nota(4.0), estilo.rgb_nota(5.5)) >= 0.15
+
+
+def _a_pixeles(vista, ancho, alto, longitud, latitud):
+    """Dónde cae un punto en la pantalla con esa cámara (Mercator, como deck.gl: el mundo mide 512 · 2^zoom)."""
+    pixeles = 512 * 2 ** vista.zoom
+    y = lambda lat: math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+    return (ancho / 2 + (longitud - vista.longitude) * pixeles / 360,
+            alto / 2 - (y(latitud) - y(vista.latitude)) * pixeles / (2 * math.pi))
+
+
+def test_espana_entera_cabe_en_pantallas_pequenas_y_grandes():
+    from src.cuadro_mandos import datos
+    from src.cuadro_mandos import mapa
+    poligonos = datos.poligonos_provincias(recuadro=True)
+    oeste, sur = poligonos["oeste"].min(), poligonos["sur"].min()
+    este, norte = poligonos["este"].max(), poligonos["norte"].max()
+    for ancho, alto in ((1366, 657), (1431, 759), (1920, 960)):
+        vista = mapa.vista_espana(poligonos, ancho, alto)
+        izquierda, arriba = _a_pixeles(vista, ancho, alto, oeste, norte)
+        derecha, abajo = _a_pixeles(vista, ancho, alto, este, sur)
+        assert izquierda >= 400 and derecha <= ancho - 10, (ancho, alto)      # ni bajo la tarjeta ni fuera
+        assert arriba >= 75 and abajo <= alto - 10, (ancho, alto)             # ni bajo la barra ni cortada abajo
+
+
+def test_el_turquesa_va_tranquilo_y_el_amarillo_es_lo_que_mas_se_ve():
+    estilo = Estilo.CLARO                                              # (en oscuro, los mismos colores)
+    viveza_turquesa = max(_oklch(estilo.rgb_nota(n))[1] for n in (5.0, 6.0, 6.99))
+    assert viveza_turquesa <= 0.6 * _oklch(estilo.rgb_nota(7.0))[1]   # un 6,9 no parece más importante que un 7
+
+
+def test_el_menu_va_por_pasos_y_se_puede_restablecer():
+    at = arrancar()
+    assert "¿Cuánto vas a invertir?" in texto(at) and "¿Cómo se enfría?" in texto(at)     # cuatro preguntas
+    at.button_group(key="anios").set_value(20).run()                     # los años, con botones
+    at.select_slider(key="inversion").set_value(100).run()
+    assert at.session_state["anios"] == 20 and at.select_slider(key="inversion").value == 100
+    at.button(key="restablecer").click().run()
+    assert not at.exception
+    assert at.session_state["anios"] == 10 and at.select_slider(key="inversion").value == 20
+
+
+def test_el_menu_ensena_en_vivo_el_mejor_sitio_con_lo_elegido():
+    at = arrancar()
+    assert "El mejor sitio para tu centro de datos" in texto(at) and "Valle de Tobalina" in texto(at)
+
+
+def test_el_menu_es_un_asistente_paso_a_paso():
+    at = arrancar()
+    assert at.session_state["paso_menu"] == 0 and "Paso 1 de 4" in texto(at)
+    at.button(key="menu_siguiente").click().run()                        # una pregunta cada vez
+    assert at.session_state["paso_menu"] == 1
+    at.button(key="menu_atras").click().run()
+    assert at.session_state["paso_menu"] == 0
+    for _ in range(4):
+        at.button(key="menu_siguiente").click().run()
+    assert not at.exception
+    assert at.session_state["paso_menu"] == 4 and "Tu resultado" in texto(at)
+    at.button(key="ir_paso_2").click().run()                             # desde el resultado, a cambiar algo
+    assert at.session_state["paso_menu"] == 2
+
+
+def test_el_modo_real_sin_modelos_dice_que_falta_y_no_inventa_notas():
+    from src.cuadro_mandos import datos
+    at = arrancar()
+    at.button_group(key="fuente_datos").set_value(datos.Fuente.REAL).run()
+    assert not at.exception
+    assert "Índice de viabilidad" in texto(at) and "#56" in texto(at) and "#61" in texto(at)   # qué falta y su issue
+    mapa_json = at.get("deck_gl_json_chart")[0].proto.json
+    assert '"texto":"10,0"' not in mapa_json and "provincias_sin_notas" in mapa_json          # España en gris, sin notas
+    at.button(key="ver_vista_previa").click().run()                                         # y se vuelve a la vista previa
+    assert at.session_state["fuente_datos"] is datos.Fuente.PREVIA and '"texto":"10,0"' in at.get("deck_gl_json_chart")[0].proto.json
+
+
+def test_al_conectar_los_modelos_el_modo_real_da_las_mismas_tablas(monkeypatch):
+    """El contrato del modo Real: con los dos modelos necesarios conectados (aquí, uno de prueba que hace lo
+    mismo que la vista previa), salen las mismas columnas y notas, así que el mapa funciona sin tocar nada."""
+    import dataclasses
+    from src.cuadro_mandos import datos
+    from src.cuadro_mandos import modelos_reales
+    from src.cuadro_mandos.datos import c
+    monkeypatch.setattr(modelos_reales, "nota_viabilidad", lambda municipios, pesos: c.calcular_nota(municipios, pesos))
+    monkeypatch.setattr(modelos_reales, "consumos", lambda municipios, p: c.estimar_costes(
+        municipios, p.inversion_meur, p.anios, p.refrigeracion)[list(modelos_reales.COLUMNAS_CONSUMOS)])
+    previa = datos.Proyecto(20, 10, c.Refrigeracion.EVAPORATIVA, datos.pesos_como_tupla(c.Prioridad.EQUILIBRADA.pesos))
+    real = dataclasses.replace(previa, fuente=datos.Fuente.REAL)
+    assert modelos_reales.conectado(modelos_reales.INDICE) and not modelos_reales.conectado(modelos_reales.SIMULADOR)
+    tabla_real, tabla_previa = modelos_reales.municipios(real), datos.municipios(previa)
+    assert set(tabla_previa.columns) <= set(tabla_real.columns)
+    assert tabla_real["nota"].equals(tabla_previa["nota"])
+    assert c.ranking_provincias(tabla_real)["provincia"].iloc[0] == "Burgos"
+
+
+def test_datos_y_apariencia_van_escondidos_en_el_menu_de_perfil():
+    from src.cuadro_mandos import datos
+    at = arrancar()
+    assert "Ajustes" in texto(at) and "Apariencia" in texto(at) and "Datos de ejemplo" in texto(at)
+    at.button_group(key="fuente_datos").set_value(datos.Fuente.REAL).run()          # se siguen pudiendo elegir
+    at.button_group(key=CLAVE_ESTILO).set_value(Estilo.CLARO).run()
+    assert not at.exception
+    assert "0 de 5 modelos conectados" in texto(at)
+    assert at.session_state[CLAVE_ESTILO] is Estilo.CLARO
+
+
+def test_el_css_no_lleva_nada_que_parezca_html():
+    """Si el CSS lleva algo como «<p>» (aunque sea en un comentario), al limpiar el st.html se pierde todo
+    el estilo y la página se descoloca."""
+    from src.cuadro_mandos import estilo
+    bloques = (estilo._BASE, estilo._PIEZAS, estilo._CONTROLES, estilo._INTERFAZ, estilo._PANEL_Y_BARRA, estilo._MENU,
+               estilo._ASISTENTE, estilo._MODO_REAL, estilo._PERFIL, estilo._PULIDO)
+    assert not [b for b in bloques if "<" in b]
