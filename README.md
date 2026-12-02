@@ -205,6 +205,9 @@ En el círculo de perfil (arriba a la derecha) se cambia entre **Vista previa** 
 provisionales) y **Real** (los modelos del proyecto, que se conectan en
 `src/cuadro_mandos/modelos_reales.py`, ver la issue #79), y entre modo oscuro y claro.
 
+Cómo funciona por dentro (de dónde salen los datos, cómo se calcula la nota, qué enseña cada
+pantalla y cómo se conectan los modelos): [docs/cuadro_mandos.md](docs/cuadro_mandos.md).
+
 ## Cómo trabajamos (issues, ramas y pull requests)
 
 Todo el trabajo se organiza en GitHub, en
