@@ -887,7 +887,9 @@ _PERFIL = """
 .st-key-barra [class*="st-key-perfil"] [data-testid="stPopover"] button p { justify-content: center; }
 .st-key-barra [class*="st-key-perfil"] [data-testid="stPopover"] button p span[role="img"] { margin: 0 !important; font-size: 21px !important;
   color: var(--texto) !important; }
-.st-key-barra [class*="st-key-perfil"] [data-testid="stPopover"] button [data-testid="stIconMaterial"] { display: none; }  /* sin flecha */
+/* Sin flecha: no basta con ocultarla, su hueco (16 px) y el margen de −5 px empujaban la silueta 6,5 px a la izquierda */
+.st-key-barra [class*="st-key-perfil"] [data-testid="stPopover"] button > div { margin: 0 !important; width: auto !important; }
+.st-key-barra [class*="st-key-perfil"] [data-testid="stPopover"] button > div > div:not(:first-child) { display: none !important; }
 .st-key-barra .st-key-perfil_real::after { content: ""; position: absolute; top: 1px; right: 1px; width: 10px; height: 10px;
   border-radius: 50%; background: #d9a441; box-shadow: 0 0 0 2px var(--panel-solido); pointer-events: none; }
 /* El menú de ajustes: estrecho y con aire */
