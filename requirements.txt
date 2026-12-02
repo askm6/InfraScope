@@ -10,7 +10,6 @@ duckdb>=1.0
 scikit-learn>=1.4
 xgboost>=2.0
 statsmodels>=0.14
-prophet>=1.1
 matplotlib>=3.8
 seaborn>=0.13
 plotly>=5.20
