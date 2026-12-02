@@ -8,8 +8,9 @@ Uso:
     python run_pipeline.py --lista              # muestra los scripts disponibles
 
 Los datos de origen están en data/raw/ (capa Bronze), los scripts de limpieza dejan sus CSV
-en data/processed/, etl.py junta lo principal en una tabla única por municipio y el último
-paso lo pasa todo a Parquet en data/silver/ y data/gold/.
+en data/processed/, etl.py junta lo principal en una tabla única por municipio, después se
+pasa todo a Parquet en data/silver/ y data/gold/ y el último paso carga el Data Warehouse
+en DuckDB (data/warehouse.duckdb).
 """
 import argparse
 import os
@@ -79,10 +80,12 @@ LIMPIEZAS = {
 }
 
 # Capas del Data Lake: se ejecutan después de la limpieza (leen data/processed/), en orden:
-# primero la tabla única por municipio y después el paso de todo a Parquet
+# primero la tabla única por municipio, después el paso de todo a Parquet y por último
+# el Data Warehouse, que lee esos Parquet
 CAPAS = {
     "etl": "Tabla única por municipio con los datasets limpios (tabla_integrada.csv)",
     "convertir_parquet": "Pasa los CSV limpios a Parquet tipado (data/silver/ y data/gold/)",
+    "warehouse": "Data Warehouse en DuckDB con modelo en estrella (data/warehouse.duckdb)",
 }
 
 
@@ -154,7 +157,8 @@ def main():
     if fallidos:
         print(f"Fallaron: {', '.join(fallidos)} (mira el error encima de cada uno)")
         return 1
-    print("Resultados en data/processed/ (CSV) y en data/silver/ y data/gold/ (Parquet)")
+    print("Resultados en data/processed/ (CSV), en data/silver/ y data/gold/ (Parquet) "
+          "y en data/warehouse.duckdb (Data Warehouse)")
     return 0
 
 

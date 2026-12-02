@@ -30,7 +30,9 @@ src/
   territorio.py               códigos INE de provincias y comunidades
   movilidad_laboral.py        porcentaje de ocupados que trabaja fuera del municipio,
                               ver docs/movilidad_laboral.md
-  warehouse.py, modelos.py, simulador.py, dashboard.py
+  warehouse.py                Data Warehouse en DuckDB con modelo en estrella
+                              (data/warehouse.duckdb), ver docs/almacenamiento.md
+  modelos.py, simulador.py, dashboard.py
                               pendientes (todavía vacíos, ver las issues)
 tests/                        tests automáticos (python -m pytest)
 comprobar_datos.py            comprueba que los datos generados están completos y cuadran
@@ -164,7 +166,21 @@ Por qué Parquet, qué es cada capa (Bronze, Silver, Gold) y cómo se valida cad
 
 Tests: `python -m pytest`
 
-### 5. Cuadro de mandos (pendiente)
+### 5. Consultar el Data Warehouse (DuckDB)
+
+`python run_pipeline.py` lo crea al final, o a mano con `python src/warehouse.py`. Después:
+
+```python
+import duckdb
+
+con = duckdb.connect("data/warehouse.duckdb", read_only=True)
+con.sql("SELECT * FROM fact_indicadores_municipio LIMIT 5").df()
+```
+
+Las tablas, el grano de cada una y consultas de ejemplo están en
+[docs/almacenamiento.md](docs/almacenamiento.md).
+
+### 6. Cuadro de mandos (pendiente)
 
 `src/dashboard.py` todavía está vacío. Cuando esté hecho se abrirá con:
 
