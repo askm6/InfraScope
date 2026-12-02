@@ -7,6 +7,7 @@ import re
 
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -50,7 +51,7 @@ def test_pulsar_una_provincia_abre_su_tarjeta_y_cerrarla():
     assert not at.exception
     assert at.session_state[estado.PROVINCIA] is not None
     assert "Por qué saca esta nota" in texto(at)
-    assert re.search(r"\d+\.\d{5}, -?\d+\.\d{5}", texto(at))         # coordenadas para copiar
+    assert re.search(r"\d+\.\d{4}, -?\d+\.\d{4}", texto(at))         # coordenadas para copiar
     assert not at.get("code")                                     # sin st.code: congelaba la página al abrirla
     at.button(key="cerrar").click().run()
     assert at.session_state[estado.PROVINCIA] is None
@@ -328,3 +329,71 @@ def test_el_css_no_lleva_nada_que_parezca_html():
     bloques = (estilo._BASE, estilo._PIEZAS, estilo._CONTROLES, estilo._INTERFAZ, estilo._PANEL_Y_BARRA, estilo._MENU,
                estilo._ASISTENTE, estilo._MODO_REAL, estilo._PERFIL, estilo._PULIDO)
     assert not [b for b in bloques if "<" in b]
+
+
+# ---------------- Comprobaciones de la issue #63 (docs/evidencias/P14.md) ----------------
+
+def _municipio(codigo_ine, nota):
+    return {"codigo_provincia": codigo_ine[:2], "provincia": f"Provincia {codigo_ine[:2]}", "codigo_ccaa": "01",
+            "ccaa": "Comunidad", "nota": nota, "semaforo": "VERDE", "color": "#000000", "codigo_ine": codigo_ine,
+            "municipio": f"Municipio {codigo_ine}", "latitud": 40.0, "longitud": -3.0, "apto": True}
+
+
+def test_con_notas_empatadas_la_recomendacion_no_depende_del_orden_de_las_filas():
+    """Dos municipios empatados en la provincia 01 y dos provincias con la misma nota: gana siempre el código
+    INE más bajo, y la provincia de código más bajo va antes, lleguen las filas en el orden que lleguen."""
+    tabla = pd.DataFrame([_municipio("01002", 8.0), _municipio("01001", 8.0), _municipio("01003", 5.0),
+                          _municipio("02001", 8.0)])
+    for semilla in range(10):
+        ranking = contrato.ranking_provincias(tabla.sample(frac=1, random_state=semilla))
+        assert ranking["codigo_ine_recomendado"].tolist() == ["01001", "02001"]
+        assert ranking["posicion"].tolist() == [1, 2]
+
+
+def test_con_los_datos_reales_barajar_las_filas_no_cambia_el_ranking():
+    municipios = c.cargar_municipios()
+    for prioridad in c.Prioridad:
+        tabla = c.con_nota(municipios, prioridad.pesos)
+        esperado = c.ranking_provincias(tabla)[["codigo_provincia", "codigo_ine_recomendado"]]
+        for semilla in range(3):
+            barajado = c.ranking_provincias(tabla.sample(frac=1, random_state=semilla))
+            assert barajado[["codigo_provincia", "codigo_ine_recomendado"]].equals(esperado), prioridad
+
+
+def test_los_municipios_de_una_provincia_van_por_nota_y_a_igual_nota_por_codigo():
+    from src.cuadro_mandos import datos
+    proyecto = datos.Proyecto(20, 10, c.Refrigeracion.EVAPORATIVA, datos.pesos_como_tupla(c.Prioridad.EQUILIBRADA.pesos))
+    tabla = datos.municipios_de(proyecto, "05")                    # Ávila: sus dos mejores sitios aptos empatan
+    aptos = tabla[tabla["apto"]]
+    assert aptos["nota"].iloc[0] == aptos["nota"].iloc[1] and aptos["codigo_ine"].iloc[0] < aptos["codigo_ine"].iloc[1]
+    assert list(tabla["codigo_ine"]) == list(tabla.sort_values(["nota", "codigo_ine"],
+                                                               ascending=[False, True])["codigo_ine"])
+
+
+def test_sin_los_datos_preparados_dice_como_prepararlos(monkeypatch, tmp_path):
+    monkeypatch.setattr(contrato, "DATOS", tmp_path)
+    at = arrancar()
+    assert not at.exception
+    assert "Faltan los datos" in texto(at)
+    assert "python -m src.cuadro_mandos.preparar_datos" in texto(at)
+    assert "municipios_puntuacion.parquet" in texto(at)
+
+
+def test_ceuta_y_melilla_avisan_de_que_no_tienen_datos_de_energia():
+    municipios = c.cargar_municipios().set_index("codigo_ine")
+    for codigo in ("51001", "52001"):
+        assert [aviso for aviso in c.dimensiones_sin_datos(municipios.loc[codigo]) if aviso.startswith("Energía")]
+    assert c.dimensiones_sin_datos(municipios.loc["28079"]) == []      # Madrid tiene todos los datos
+    at = arrancar()
+    at.session_state[estado.PROVINCIA] = "51"
+    at.run()
+    assert not at.exception
+    assert "Energía: no hay datos de este municipio" in texto(at)
+
+
+def test_las_coordenadas_dicen_que_son_el_punto_de_referencia_del_municipio():
+    assert c.coordenadas_texto(40.4168, -3.7038) == "40.4168, -3.7038"   # 4 decimales, como el dato de origen
+    at = arrancar()
+    filas_pulsables(at)[1].click().run()
+    assert "Punto de referencia del municipio" in texto(at)
+    assert not re.search(r"\d+\.\d{5}", texto(at))

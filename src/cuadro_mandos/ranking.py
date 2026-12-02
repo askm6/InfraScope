@@ -59,7 +59,7 @@ def _fila(f, estilo):
 
 
 CABECERA = ("<div class='fila-ranking cabecera'><span>#</span><span>Provincia</span><span>Nota</span><span></span>"
-            "<span>Mejor sitio y coordenadas</span><span class='num'>Energía y agua</span></div>")
+            "<span>Mejor sitio y punto de referencia</span><span class='num'>Energía y agua</span></div>")
 
 
 def _csv(filtrado):
