@@ -105,6 +105,31 @@ def modelos_pendientes(pendientes):
                 "<div class='modelos'>" + "".join(_fila_modelo(m) for m in modelos_reales.MODELOS) + "</div>")
 
 
+# ---------------- Sin los datos preparados ----------------
+
+# Sin mapa detrás, la tarjeta se ajusta a lo que lleva (la de España baja hasta el borde para la lista)
+CSS_SIN_DATOS = """<style>
+.st-key-top:has(.sin-datos) { bottom: auto !important; }
+.st-key-top:has(.sin-datos) > div:last-child { margin-top: 0 !important; }
+.sin-datos .coordenadas { margin-top: 4px; overflow-x: auto; }
+.sin-datos .coordenadas code { font-size: 0.74rem; }
+.sin-datos .aviso { margin-top: 12px; }
+</style>"""
+
+
+def faltan_datos(archivos):
+    """Si no están los datos de data/gold/cuadro_mandos/, en el sitio de la columna de España: qué falta y la
+    orden que lo prepara (en vez del error de Python)."""
+    with st.container(key="top"):
+        ui.html(f"{CSS_SIN_DATOS}<div class='sin-datos'>"
+                "<div class='eyebrow'><span class='vivo esperando'></span>Sin datos<span>data/gold/cuadro_mandos</span></div>"
+                "<div class='titular'>Faltan los datos <em>del mapa</em></div>"
+                "<p class='resumen'>Prepáralos una vez desde la carpeta del proyecto (tarda unos segundos) y recarga "
+                "la página:</p>"
+                "<div class='coordenadas'><code>python -m src.cuadro_mandos.preparar_datos</code></div>"
+                f"<p class='aviso'>No se encuentran: {escape(', '.join(archivos))}.</p></div>")
+
+
 # ---------------- Provincia elegida ----------------
 
 def volver():
@@ -121,7 +146,8 @@ def detalle(proyecto, ranking, estilo):
     with st.container(key="detalle"):
         _cabecera(fila, prov, len(ranking), es_mejor, estilo)
         _coordenadas(fila)
-        for aviso in ([fila["motivo_descarte"]] if not fila["apto"] else []) + c.datos_estimados(fila):
+        avisos = [fila["motivo_descarte"]] if not fila["apto"] else []
+        for aviso in avisos + c.dimensiones_sin_datos(fila) + c.datos_estimados(fila):
             ui.html(ui.nota_aviso(aviso))
         ui.html(ui.seccion("Por qué saca esta nota") + ui.barras_dimensiones(fila, proyecto.pesos_dict, estilo))
         _tu_cpd(fila, proyecto)
@@ -151,6 +177,7 @@ def _coordenadas(fila):
                 f"{ui.icono('my_location', 15)}<code>{c.coordenadas_texto(fila['latitud'], fila['longitud'])}</code></div>")
     derecha.link_button("Maps", c.enlace_google_maps(fila["latitud"], fila["longitud"]), icon=":material/map:",
                         use_container_width=True)
+    ui.html("<div class='aviso coordenadas-que-son'>Punto de referencia del municipio, no una parcela concreta.</div>")
 
 
 def _tu_cpd(fila, proyecto):

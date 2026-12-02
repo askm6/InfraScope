@@ -20,7 +20,9 @@ streamlit run src/dashboard.py
 ```
 
 La primera orden solo hace falta una vez, o cuando cambien los datos de Gold: tarda unos 12
-segundos. La segunda abre la app en el navegador (por defecto en `http://localhost:8501`).
+segundos. La segunda abre la app en el navegador (por defecto en `http://localhost:8501`). Si se
+abre la app sin haber preparado los datos, en vez del mapa sale una tarjeta «Faltan los datos del
+mapa» con esa orden y los archivos que no encuentra.
 
 ## De dónde salen los datos
 
@@ -42,7 +44,8 @@ La app lee estos archivos solo a través de `src/cuadro_mandos/contrato.py`.
 
 Las coordenadas de cada municipio son las de Wikidata (`src/municipios.py`), redondeadas a 4
 decimales: son un **punto de referencia del municipio** (normalmente su núcleo principal), no
-una parcela concreta.
+una parcela concreta. La app las enseña con esos mismos 4 decimales y lo dice debajo («Punto de
+referencia del municipio, no una parcela concreta»).
 
 ## Cómo se calcula la nota (vista previa)
 
@@ -51,7 +54,8 @@ La nota actual es **provisional**: la definitiva llega con el índice de viabili
 1. **Indicadores.** Cada indicador se convierte en un percentil de 0 a 10 entre los 8.132
    municipios (en los que «más es peor», al revés).
 2. **Dimensiones.** La nota de una dimensión es la media de sus indicadores. Si a un municipio le
-   falta un indicador, esa dimensión vale 5.
+   faltan todos los indicadores de una dimensión, esa dimensión vale 5 (ni a favor ni en contra) y
+   la ficha lo avisa. Pasa con la energía de Ceuta y Melilla, que no tienen datos de REE.
 
    | Dimensión | Indicadores |
    |---|---|
@@ -96,6 +100,11 @@ El CPD se construye en un solo sitio, así que **la nota de una provincia es la 
 municipio apto**, y ese municipio es su punto recomendado. Hacer la media penalizaría a las
 provincias grandes, que tienen muchos municipios poco adecuados aunque tengan sitios muy buenos.
 
+**Empates.** La nota va redondeada a 2 decimales y a veces dos municipios empatan. Entonces gana el
+de código INE más bajo, y entre provincias con la misma nota va antes la de código más bajo
+(`contrato.ordenar_por_nota`). Así la recomendación es siempre la misma, lleguen los datos en el
+orden que lleguen.
+
 ### Colores
 
 Los tramos son los de la issue #37: **de 7 a 10** muy recomendable, **de 5 a 7** con reservas y
@@ -136,15 +145,16 @@ sitios numerados, los municipios protegidos rayados y los pueblos más grandes. 
 ficha del municipio recomendado (o del que se pulse en el mapa):
 
 - puesto de la provincia y del municipio en España;
-- coordenadas (un clic las selecciona para copiarlas) y botón para abrirlas en Google Maps;
-- avisos: por qué no es apto, o qué datos son estimados;
+- coordenadas del punto de referencia (un clic las selecciona para copiarlas) y botón para
+  abrirlas en Google Maps;
+- avisos: por qué no es apto, qué dimensiones no tienen datos y qué datos son estimados;
 - **por qué saca esta nota**: lo que aporta cada dimensión con los pesos elegidos;
 - **tu centro de datos aquí**: potencia y coste de la luz y el agua en los años elegidos;
 - los tres mejores sitios de la provincia.
 
 ### Ranking
 
-Las 52 provincias de mejor a peor, con su nota, su mejor municipio, sus coordenadas y el coste
+Las 52 provincias de mejor a peor, con su nota, su mejor municipio, su punto de referencia y el coste
 de luz y agua. Se pueden filtrar por comunidad autónoma, descargar en CSV y pulsar una fila para
 verla en el mapa. El mapa y el ranking usan la **misma tabla** (`datos.provincias(proyecto)`), así
 que siempre enseñan el mismo escenario.
@@ -203,7 +213,7 @@ reales sin tocar nada más. El test
 | `src/cuadro_mandos/modelos_reales.py` | Enganche de los modelos del modo Real. |
 | `src/cuadro_mandos/barra.py` | Barra superior, asistente «Tu proyecto» y menú de perfil. |
 | `src/cuadro_mandos/mapa.py` | Capas de pydeck y encuadre del mapa (España y cada provincia). |
-| `src/cuadro_mandos/tarjetas.py` | Tarjetas sobre el mapa: España, ficha de la provincia, leyenda y modelos pendientes. |
+| `src/cuadro_mandos/tarjetas.py` | Tarjetas sobre el mapa: España, ficha de la provincia, leyenda, modelos pendientes y aviso de que faltan los datos. |
 | `src/cuadro_mandos/ranking.py` | Pantalla de ranking con filtro y CSV. |
 | `src/cuadro_mandos/componentes.py` | Piezas de HTML reutilizables (filas, métricas, barras). |
 | `src/cuadro_mandos/estado.py` | Estado de la sesión: pantalla, provincia y municipio elegidos, clics en el mapa. |
@@ -214,9 +224,16 @@ reales sin tocar nada más. El test
 
 ## Pruebas
 
-`tests/test_dashboard.py` tiene 26 pruebas con `AppTest` de Streamlit (sin navegador): la app
-carga sin errores, abrir y cerrar provincias, la prioridad cambia el orden, el ranking y su CSV,
-el asistente, el modo Real con y sin modelos, los colores y el encuadre en distintas pantallas.
+`tests/test_dashboard.py` tiene 32 pruebas, casi todas con `AppTest` de Streamlit (sin
+navegador):
+- la app carga sin errores y se abren y cierran provincias;
+- la prioridad cambia el orden;
+- el ranking y su CSV;
+- el asistente «Tu proyecto»;
+- el modo Real, con y sin modelos;
+- los colores y el encuadre en distintas pantallas;
+- los empates, el aviso cuando faltan datos y las coordenadas.
+
 Se saltan solas si no están los datos de `data/gold/cuadro_mandos/`.
 
 ```powershell
@@ -229,6 +246,7 @@ Las comprobaciones de la issue #63, con sus resultados, están en
 ## Limitaciones conocidas
 
 - La nota y los costes son provisionales hasta que se conecten los modelos (#56, #61 y #79).
-- Los puntos pendientes que encontró la verificación (empates, falta de datos y precisión de las
-  coordenadas) están en [evidencias/P14.md](evidencias/P14.md).
+- La pantalla principal no dice que la nota es provisional (solo el menú de perfil y la ficha,
+  para los costes), y la app no usa todavía la validación compartida del CPD de `src/cpd.py`. Ver
+  [evidencias/P14.md](evidencias/P14.md).
 - Quedan por hacer el comparador, las previsiones y la pestaña de datos y modelos (#38 y #64).

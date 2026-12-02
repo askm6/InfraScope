@@ -169,7 +169,7 @@ def precargar_contornos():
 
 def municipios_de(proyecto, codigo_provincia):
     tabla = municipios(proyecto)
-    return tabla[tabla["codigo_provincia"] == codigo_provincia].sort_values("nota", ascending=False)
+    return c.ordenar_por_nota(tabla[tabla["codigo_provincia"] == codigo_provincia])
 
 
 def fila_municipio(proyecto, codigo_ine):

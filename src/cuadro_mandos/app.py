@@ -12,6 +12,7 @@ from streamlit import config as _config
 _config.set_option("global.disableWidgetStateDuplicationWarning", True)
 
 from src.cuadro_mandos import barra
+from src.cuadro_mandos import contrato
 from src.cuadro_mandos import datos
 from src.cuadro_mandos import estado
 from src.cuadro_mandos import mapa
@@ -76,6 +77,10 @@ def main():
                        layout="wide", initial_sidebar_state="collapsed")
     estilo = Estilo.actual()
     inyectar_css(estilo)
+    faltan = contrato.archivos_que_faltan()
+    if faltan:                                          # sin los datos preparados: dice cómo prepararlos
+        tarjetas.faltan_datos(faltan)
+        return
     estado.iniciar()
     estado.leer_clic()
     vista, proyecto = barra.dibujar()

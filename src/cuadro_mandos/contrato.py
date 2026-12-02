@@ -126,6 +126,17 @@ class Refrigeracion(Enum):
 
 # ---------------- Carga de datos ----------------
 
+# Lo que la app necesita de data/gold/cuadro_mandos/ (lo genera preparar_datos.py)
+ARCHIVOS_NECESARIOS = ("municipios_puntuacion.parquet", "provincias.geojson", "municipios_geometria.parquet",
+                       "metadatos.json")
+
+
+def archivos_que_faltan():
+    """Los archivos necesarios que no están (vacía si están todos). Se mira en cada carga de la página, sin
+    caché: en cuanto se preparan los datos, la app los encuentra."""
+    return [nombre for nombre in ARCHIVOS_NECESARIOS if not (DATOS / nombre).exists()]
+
+
 @st.cache_data(show_spinner=False)
 def cargar_municipios():
     """Una fila por municipio (8.132): identificación, provincia, CCAA, coordenadas, notas por
@@ -200,18 +211,25 @@ def con_nota(municipios, pesos):
                              ranking=nota.rank(ascending=False, method="min").astype(int))
 
 
+def ordenar_por_nota(tabla, desempate="codigo_ine"):
+    """De mejor a peor nota y, a igual nota, por código: así un empate se decide siempre igual, lleguen las
+    filas en el orden que lleguen (la nota va redondeada a 2 decimales y hay empates)."""
+    return tabla.sort_values(["nota", desempate], ascending=[False, True])
+
+
 def ranking_provincias(municipios_con_nota):
     """Una fila por provincia: su nota es la de su mejor municipio apto (el CPD va en un solo
-    sitio) y ese municipio es el punto recomendado. Ordenado de mejor a peor."""
+    sitio) y ese municipio es el punto recomendado. Ordenado de mejor a peor; los empates, por código
+    (el municipio de código INE más bajo y la provincia de código más bajo)."""
     aptos = municipios_con_nota[municipios_con_nota["apto"]]
-    mejores = aptos.sort_values("nota", ascending=False).drop_duplicates("codigo_provincia")
+    mejores = ordenar_por_nota(aptos).drop_duplicates("codigo_provincia")
     resumen = aptos.groupby("codigo_provincia").agg(n_aptos=("codigo_ine", "size"),
                                                    nota_media=("nota", "mean"))
     columnas = ["codigo_provincia", "provincia", "codigo_ccaa", "ccaa", "nota", "semaforo", "color",
                 "codigo_ine", "municipio", "latitud", "longitud"]
     tabla = mejores[columnas].rename(columns={"codigo_ine": "codigo_ine_recomendado",
                                               "municipio": "municipio_recomendado"})
-    tabla = tabla.merge(resumen, on="codigo_provincia").sort_values("nota", ascending=False)
+    tabla = ordenar_por_nota(tabla.merge(resumen, on="codigo_provincia"), desempate="codigo_provincia")
     return tabla.assign(posicion=range(1, len(tabla) + 1)).reset_index(drop=True)
 
 
@@ -221,6 +239,18 @@ def desglose(fila, pesos):
     filas = [{"dimension": d.etiqueta, "icono": d.icono, "nota_dimension": fila[d.columna],
               "peso": p, "aporte": fila[d.columna] * p} for d, p in pesos.items()]
     return pd.DataFrame(filas).sort_values("aporte", ascending=False).reset_index(drop=True)
+
+
+def dimensiones_sin_datos(fila):
+    """Avisos de las dimensiones en las que un municipio no tiene ningún indicador (por ejemplo, Ceuta y
+    Melilla no tienen datos de energía): preparar_datos.py les pone un 5, que no es ni bueno ni malo."""
+    avisos = []
+    for clave, indicadores in cargar_metadatos()["dimensiones"].items():
+        valores = [fila[i["columna"]] for i in indicadores if i["columna"] in fila.index]
+        if valores and all(pd.isna(v) for v in valores):
+            avisos.append(f"{Dimension.de_clave(clave).etiqueta}: no hay datos de este municipio, así que cuenta "
+                          "como un 5 (ni a favor ni en contra)")
+    return avisos
 
 
 def datos_estimados(fila):
@@ -261,4 +291,6 @@ def enlace_google_maps(latitud, longitud):
 
 
 def coordenadas_texto(latitud, longitud):
-    return f"{latitud:.5f}, {longitud:.5f}"
+    """Con 4 decimales, los mismos que el dato de origen (src/municipios.py): son el punto de referencia del
+    municipio, no una parcela, y un quinto decimal aparentaría una precisión de 1 m que no tienen."""
+    return f"{latitud:.4f}, {longitud:.4f}"
