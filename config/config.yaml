@@ -11,7 +11,7 @@ generacion:
 rutas:
   raw: data/raw
   processed: data/processed
-  warehouse: data/cpd.duckdb
+  warehouse: data/warehouse.duckdb
   modelos: data/modelos
 
 # Pesos de cada dimensión en el score global de viabilidad (suman 1)

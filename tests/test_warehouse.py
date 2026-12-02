@@ -6,6 +6,8 @@ from src.warehouse import (
     cargar_indicadores,
     cargar_municipios,
     cargar_provincias,
+    cargar_series,
+    cargar_tiempo,
     construir_warehouse,
     crear_esquema,
 )
@@ -219,6 +221,7 @@ def test_relacionar_municipio_con_indicadores(
 
     conexion.execute("""
         INSERT INTO fact_indicadores_municipio
+            (codigo_ine, poblacion, superficie_km2)
         VALUES ('08001', 10000, 10)
     """)
 
@@ -245,6 +248,7 @@ def test_rechazar_indicadores_de_municipio_inexistente(conexion):
     with pytest.raises(duckdb.ConstraintException):
         conexion.execute("""
             INSERT INTO fact_indicadores_municipio
+                (codigo_ine, poblacion, superficie_km2)
             VALUES ('08001', 10000, 10)
         """)
 
@@ -334,3 +338,106 @@ def test_carga_fallida_conserva_warehouse_anterior(
         """).fetchone()
 
     assert resultado == (10000,)
+
+
+# ---------------- Series mensuales y tablas de los modelos (issue #36) ----------------
+
+@pytest.fixture
+def parquet_series(tmp_path):
+    datos = pd.DataFrame(
+        {
+            "codigo_ine": ["08001", "08001", "08002"],
+            "anio": [2024, 2024, 2024],
+            "mes": [1, 3, 3],
+            "total_kwh": [100.0, 120.0, 50.0],
+            "residencial": [60.0, 70.0, None],
+            "industria": [20.0, 25.0, None],
+            "servicios": [20.0, 25.0, None],
+            "no_especificado": [0.0, 0.0, None],
+            "contratos": [10.0, 10.0, 5.0],
+            "estado": ["ok", "ok", "sin_dato"],
+        }
+    )
+
+    ruta = tmp_path / "series.parquet"
+    datos.to_parquet(ruta, index=False)
+
+    return ruta
+
+
+def test_dim_tiempo_rellena_los_meses_sin_dato(conexion, parquet_series):
+    cargar_tiempo(conexion, parquet_series)
+
+    resultado = conexion.execute("""
+        SELECT id_tiempo, trimestre, nombre_mes
+        FROM dim_tiempo
+        ORDER BY id_tiempo
+    """).fetchall()
+
+    assert resultado == [
+        (202401, 1, "enero"),
+        (202402, 1, "febrero"),
+        (202403, 1, "marzo"),
+    ]
+
+
+def test_cargar_series_mensuales(
+    conexion, parquet_municipios, parquet_series
+):
+    cargar_municipios(conexion, parquet_municipios)
+    cargar_tiempo(conexion, parquet_series)
+    cargar_series(conexion, parquet_series)
+
+    resultado = conexion.execute("""
+        SELECT s.codigo_ine, t.mes, s.consumo_total_kwh
+        FROM fact_series_mensuales AS s
+        JOIN dim_tiempo AS t USING (id_tiempo)
+        ORDER BY s.codigo_ine, t.mes
+    """).fetchall()
+
+    assert resultado == [
+        ("08001", 1, 100.0),
+        ("08001", 3, 120.0),
+        ("08002", 3, 50.0),
+    ]
+
+
+def test_rechazar_serie_de_mes_inexistente(conexion, parquet_municipios):
+    cargar_municipios(conexion, parquet_municipios)
+
+    with pytest.raises(duckdb.ConstraintException):
+        conexion.execute("""
+            INSERT INTO fact_series_mensuales (codigo_ine, id_tiempo)
+            VALUES ('08001', 202401)
+        """)
+
+
+def test_rechazar_puntuacion_fuera_de_rango(conexion, parquet_municipios):
+    cargar_municipios(conexion, parquet_municipios)
+
+    with pytest.raises(duckdb.ConstraintException):
+        conexion.execute("""
+            INSERT INTO fact_puntuacion (codigo_ine, puntuacion)
+            VALUES ('08001', 120)
+        """)
+
+
+def test_reconstruir_con_series_sin_duplicados(
+    parquet_municipios, parquet_series, tmp_path
+):
+    destino = tmp_path / "warehouse.duckdb"
+
+    construir_warehouse(parquet_municipios, destino, parquet_series)
+    construir_warehouse(parquet_municipios, destino, parquet_series)
+
+    with duckdb.connect(str(destino)) as conexion:
+        series = conexion.execute("""
+            SELECT COUNT(*) FROM fact_series_mensuales
+        """).fetchone()
+
+        meses = conexion.execute("""
+            SELECT COUNT(*) FROM dim_tiempo
+        """).fetchone()
+
+    assert series == (3,)
+    assert meses == (3,)
