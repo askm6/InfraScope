@@ -10,7 +10,8 @@ Uso:
 Los datos de origen están en data/raw/ (capa Bronze), los scripts de limpieza dejan sus CSV
 en data/processed/, etl.py junta lo principal en una tabla única por municipio, después se
 pasa todo a Parquet en data/silver/ y data/gold/ y el último paso carga el Data Warehouse
-en DuckDB (data/warehouse.duckdb).
+en DuckDB (data/warehouse.duckdb). Por último, previsiones.py calcula las previsiones a
+10 años y las guarda en data/gold/ (ver docs/previsiones.md).
 """
 import argparse
 import os
@@ -86,6 +87,7 @@ CAPAS = {
     "etl": "Tabla única por municipio con los datasets limpios (tabla_integrada.csv)",
     "convertir_parquet": "Pasa los CSV limpios a Parquet tipado (data/silver/ y data/gold/)",
     "warehouse": "Data Warehouse en DuckDB con modelo en estrella (data/warehouse.duckdb)",
+    "previsiones": "Previsiones a 10 años de demanda, precio de la luz y embalses (data/gold/)",
 }
 
 
