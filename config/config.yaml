@@ -48,3 +48,15 @@ cpd_referencia:
   inversion_inicial_meur: 450
   vida_util_anios: 20
   personal: 120
+
+# Hipótesis del simulador de energía y agua (issue #61). Ver docs/simulacion.md
+simulador:
+  # Fracción media de la potencia TI en uso (0-1]. PENDIENTE DE FUENTE: es el mismo valor
+  # provisional que usa src/cuadro_mandos/contrato.py (UTILIZACION_MEDIA).
+  utilizacion: 0.7
+  # Horas equivalentes al año a plena potencia de la generación propia. PENDIENTE DE FUENTE (REE).
+  # Con null, la producción propia queda "no determinable" y toda la energía se compra a la red.
+  horas_equivalentes_fv: null
+  horas_equivalentes_eolica: null
+  # Regla del equipo: diferencia máxima (%) entre el consumo declarado en cpd_referencia y el calculado
+  tolerancia_consumo_pct: 5

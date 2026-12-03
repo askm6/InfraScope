@@ -36,7 +36,9 @@ src/
   cuadro_mandos/              el cuadro de mandos: mapa, tarjetas, menú del proyecto, ranking
                               y estilo; preparar_datos.py saca sus datos de la capa Gold y
                               modelos_reales.py es donde se conectan los modelos (issue #79)
-  modelos.py, simulador.py    pendientes (todavía vacíos, ver las issues)
+  simulador.py                energía, agua, emisiones e impacto local del CPD (issue #61),
+                              ver docs/simulacion.md
+  modelos.py                  pendiente (todavía vacío, ver las issues)
 tests/                        tests automáticos (python -m pytest)
 comprobar_datos.py            comprueba que los datos generados están completos y cuadran
 run_pipeline.py               ejecuta descargas, limpiezas, la tabla única y el paso a Parquet
@@ -84,7 +86,8 @@ datos de `data/raw/` y guarda el resultado en `data/processed/`. Después, `etl`
 principal en una tabla única por municipio (`tabla_integrada.csv`) y el último paso,
 `convertir_parquet`, lo pasa todo a Parquet en `data/silver/` y `data/gold/` (ver
 [docs/data_lake.md](docs/data_lake.md)). Al final aparece un resumen con los scripts que han
-ido bien y los que han fallado.
+ido bien y los que han fallado. Al final de todo se ejecuta el simulador del CPD de
+referencia (ver el apartado 7).
 
 Para comprobar que los datos generados están completos y cuadran con cifras oficiales
 (población, paro, superficie de España):
@@ -207,6 +210,38 @@ provisionales) y **Real** (los modelos del proyecto, que se conectan en
 
 Cómo funciona por dentro (de dónde salen los datos, cómo se calcula la nota, qué enseña cada
 pantalla y cómo se conectan los modelos): [docs/cuadro_mandos.md](docs/cuadro_mandos.md).
+
+### 7. Simulador: energía, agua e impacto local del CPD
+
+Calcula, para el CPD de referencia de `config/config.yaml` (sección `cpd_referencia`), el
+consumo anual de energía (TI y total con el PUE), el agua de refrigeración (con el WUE), las
+emisiones indirectas y el peso de ese consumo sobre la luz y el agua de cada municipio.
+`python run_pipeline.py` lo ejecuta al final, o a mano con:
+
+```powershell
+python -m src.simulador                      # o: python run_pipeline.py --solo simulador
+python -m pytest tests/test_simulador.py     # tests del simulador
+```
+
+Las hipótesis que no son del CPD (utilización, horas equivalentes de la fotovoltaica y la
+eólica propias y tolerancia entre consumo declarado y calculado) están en la sección
+`simulador` de `config/config.yaml`. El impacto por municipio necesita los Parquet de
+`data/silver/`; si faltan, el simulador lo avisa y solo muestra el balance.
+
+Fórmulas, fuentes y límites: [docs/simulacion.md](docs/simulacion.md). Comprobaciones a mano:
+[docs/evidencias/P12.md](docs/evidencias/P12.md).
+
+Cómo comprobar que funciona:
+
+| Orden | Qué tiene que salir |
+|---|---|
+| `python -m src.simulador` | Con el CPD de referencia: 183.960 MWh de energía TI, 248.346 MWh de energía total, 220.752 m³/año de agua (604.800 L/día) y unas 28.615 tCO2, sin avisos. Debajo, los municipios donde el CPD pesa menos y 2 sin dato de luz (Ceuta y Melilla) |
+| `python -W error -m src.simulador` | Lo mismo, pero cualquier aviso se convierte en error: si termina sin `Traceback`, no hay avisos |
+| `python run_pipeline.py --solo simulador` | Al final, `<<< simulador: OK` y `Resumen: 1/1 scripts correctos` |
+| `python -m pytest tests/test_simulador.py -v` | Todos los tests en `PASSED` |
+
+Los números se pueden comprobar a mano con los valores de `config.yaml`: energía TI = 30 MW ×
+0,7 × 8.760 h; energía total = energía TI × 1,35 (PUE); agua = energía TI × 1,2 (WUE).
 
 ## Cómo trabajamos (issues, ramas y pull requests)
 
