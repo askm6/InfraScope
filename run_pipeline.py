@@ -69,6 +69,7 @@ LIMPIEZAS = {
     "agua": "Embalses y cuencas",
     "agua_suministro": "Suministro y coste del agua",
     "energia": "Renovables, demanda y precio de la luz por municipio",
+    "red_electrica": "Nudos de REE con su capacidad y distancia de cada municipio al más cercano",
     "aeropuertos": "Distancia a aeropuertos",
     "cobertura": "Cobertura de banda ancha",
     "cpd_existentes": "CPD existentes cerca de cada municipio",
