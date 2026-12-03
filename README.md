@@ -38,6 +38,9 @@ src/
                               modelos_reales.py es donde se conectan los modelos (issue #79)
   simulador.py                energía, agua, emisiones e impacto local del CPD (issue #61),
                               ver docs/simulacion.md
+  red_electrica.py            nudos de la red de transporte de REE, su capacidad de acceso y
+                              la distancia de cada municipio al más cercano (issue #71),
+                              ver docs/fuentes.md
   modelos.py                  pendiente (todavía vacío, ver las issues)
 tests/                        tests automáticos (python -m pytest)
 comprobar_datos.py            comprueba que los datos generados están completos y cuadran
@@ -242,6 +245,41 @@ Cómo comprobar que funciona:
 
 Los números se pueden comprobar a mano con los valores de `config.yaml`: energía TI = 30 MW ×
 0,7 × 8.760 h; energía total = energía TI × 1,35 (PUE); agua = energía TI × 1,2 (WUE).
+
+### 8. Red eléctrica: nudos de REE y distancia por municipio
+
+Lee la ficha de capacidad de acceso de demanda de REE (publicada el 03/11/2026), empareja cada
+nudo de la red de transporte con su subestación de OpenStreetMap para saber dónde está y calcula,
+para cada municipio, la distancia en línea recta al nudo más cercano y al más cercano con
+capacidad publicada. Distingue 0 MW (REE dice que no hay capacidad) de capacidad desconocida
+(celda vacía), y nunca da el suministro por garantizado: la capacidad publicada es orientativa.
+`python run_pipeline.py` lo ejecuta después de `energia`, o a mano con:
+
+```powershell
+python -m src.red_electrica                  # o: python run_pipeline.py --solo red_electrica
+python -m pytest tests/test_red_electrica.py # tests de la red eléctrica
+```
+
+Necesita `data/raw/energia/ree_capacidad_acceso_demanda_nudos_2026_11_03.xlsx`,
+`ree_umbrales_wscr_nudos.xlsx`, `osm_subestaciones_220_400kv_espana.csv` y
+`data/processed/municipios.csv`. Deja `data/processed/red_electrica_nudos.csv` (un nudo por fila,
+con su capacidad y el estado del emparejamiento: exacto, aproximado, ambiguo o sin pareja) y
+`data/processed/red_electrica_municipios.csv` (un municipio por fila).
+
+Fuentes, columnas, unidades y qué se puede afirmar con estos datos:
+[docs/fuentes.md](docs/fuentes.md). Comprobaciones y límites conocidos:
+[docs/evidencias/P22.md](docs/evidencias/P22.md).
+
+Cómo comprobar que funciona:
+
+| Orden | Qué tiene que salir |
+|---|---|
+| `python -m src.red_electrica` | Dos avisos (la ficha no indica la unidad y se toma «MW» de la hoja `Zonas`; 3 nudos sin umbral WSCR). Emparejamiento: 457 exacto, 432 sin pareja, 37 aproximado, 11 ambiguo. Capacidad: 374 con capacidad, 293 con 0 MW, 270 desconocida. Al final, `937 nudos` y `8132 municipios` guardados |
+| `python run_pipeline.py --solo red_electrica` | Al final, `<<< red_electrica: OK` y `Resumen: 1/1 scripts correctos` |
+| `python -m pytest tests/test_red_electrica.py -v` | Los 11 tests en `PASSED` |
+
+Ejemplo para comprobar a mano: Madrid (28079) tiene el nudo PALAFOX 220 a 1,56 km, pero con
+0 MW publicados; el nudo con capacidad más cercano es TORRIJOS 220 (84 MW), a 66,82 km.
 
 ## Cómo trabajamos (issues, ramas y pull requests)
 
