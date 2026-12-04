@@ -41,6 +41,8 @@ src/
   red_electrica.py            nudos de la red de transporte de REE, su capacidad de acceso y
                               la distancia de cada municipio al más cercano (issue #71),
                               ver docs/fuentes.md
+  validacion_modelos.py       objetivo, división y métricas comunes de los modelos de ML
+                              (issue #58), ver docs/modelos.md
   modelos.py                  pendiente (todavía vacío, ver las issues)
 tests/                        tests automáticos (python -m pytest)
 comprobar_datos.py            comprueba que los datos generados están completos y cuadran
@@ -280,6 +282,23 @@ Cómo comprobar que funciona:
 
 Ejemplo para comprobar a mano: Madrid (28079) tiene el nudo PALAFOX 220 a 1,56 km, pero con
 0 MW publicados; el nudo con capacidad más cercano es TORRIJOS 220 (84 MW), a 66,82 km.
+
+### 9. Modelos de ML: objetivo y validación común
+
+Base común para que todos los modelos del equipo (issue #59) se comparen igual: variable
+objetivo `tiene_cpd` (el municipio tiene al menos un CPD registrado), variables con fuga
+excluidas, división entrenamiento / prueba por provincias con la semilla de `config.yaml`,
+validación cruzada, métricas comunes y líneas base. Se ejecuta a mano con:
+
+```powershell
+python -m src.validacion_modelos                 # crea data/processed/objetivo_cpd.csv y muestra el diagnóstico
+python -m pytest tests/test_validacion_modelos.py # tests del objetivo y la validación
+```
+
+Necesita los Parquet de `data/silver/` y `data/gold/` (`python run_pipeline.py`) y
+`data/raw/municipios/lineas_limite_gml.zip` (límites del IGN, por eso tarda un poco).
+Cómo evaluar un modelo propio con `evaluar_modelo`, el objetivo y sus limitaciones:
+[docs/modelos.md](docs/modelos.md). Comprobaciones: [docs/evidencias/P09.md](docs/evidencias/P09.md).
 
 ## Cómo trabajamos (issues, ramas y pull requests)
 
