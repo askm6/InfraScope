@@ -60,3 +60,76 @@ simulador:
   horas_equivalentes_eolica: null
   # Regla del equipo: diferencia máxima (%) entre el consumo declarado en cpd_referencia y el calculado
   tolerancia_consumo_pct: 5
+
+# Viabilidad de Olalla (issues #56 y #87): nota de 1 a 10 por municipio y por provincia, con el
+# sitio recomendado. Código: src/modelos/viabilidad_olalla.py. Método y fórmulas: docs/modelos.md
+viabilidad_olalla:
+  # Pesos de cada criterio (dimensión) en la nota global. Se normalizan para que sumen 1.
+  pesos:
+    energia: 0.25                  # disponibilidad eléctrica: red de REE con capacidad, renovables
+    agua: 0.15
+    clima: 0.10                    # refrigeración
+    telecomunicaciones: 0.15       # conectividad: CPD y redes cercanas
+    suelo_y_riesgos: 0.15          # suelo industrial disponible y riesgo de inundación/sismo
+    transporte: 0.05               # accesibilidad (aeropuertos)
+    socioeconomico: 0.10           # cercanía a clientes y mano de obra
+    regulatorio_ambiental: 0.05
+  # Winsorización: se recortan los valores por debajo del percentil 1 y por encima del 99
+  recorte_percentiles: [1, 99]
+  # Sin ningún dato (ni real ni estimado) de estas dimensiones: "datos insuficientes", sin nota
+  dimensiones_criticas: [energia, agua]
+  # Indicadores de cada dimensión.
+  #   sentido: suma (más es mejor) o resta (más es peor)
+  #   transformacion: log (log1p, para variables muy sesgadas) o ninguna
+  #   estimado: true si solo hay datos de unos pocos municipios y el resto toma el valor del
+  #             municipio con dato más cercano (vecino más cercano)
+  indicadores:
+    energia:
+      - {columna: nudo_con_capacidad_disp_rdt_demanda_mw, sentido: suma, transformacion: log}
+      - {columna: nudo_con_capacidad_km, sentido: resta, transformacion: log}
+      - {columna: renovable_pct, sentido: suma}
+      - {columna: autoabastecimiento_pct, sentido: suma, transformacion: log}
+    agua:
+      - {columna: coste_unitario_eur_m3, sentido: resta}
+      - {columna: pct_perdidas_reales, sentido: resta}
+    clima:
+      - {columna: tm_media, sentido: resta, estimado: true}
+      - {columna: dias_calor_30, sentido: resta, estimado: true}
+    telecomunicaciones:
+      - {columna: n_cpd_50km, sentido: suma, transformacion: log}
+      - {columna: redes_max_50km, sentido: suma, transformacion: log}
+    suelo_y_riesgos:
+      - {columna: superficie_industrial_ha, sentido: suma, transformacion: log}
+      - {columna: indice_riesgo, sentido: resta, estimado: true}
+    transporte:
+      - {columna: indice_accesibilidad_aerea, sentido: suma}
+    socioeconomico:
+      - {columna: poblacion, sentido: suma, transformacion: log}
+      - {columna: crec_10a_pct, sentido: suma}
+      - {columna: porcentaje_trabaja_fuera_municipio, sentido: suma}
+      - {columna: tasa_paro_aprox, sentido: suma}
+    regulatorio_ambiental:
+      - {columna: puntuacion_ambiental, sentido: suma}
+  # Filtros eliminatorios: si la columna es verdadera, el municipio queda descartado (sin nota)
+  filtros:
+    centro_dentro_espacio: "El centro del municipio está dentro de un espacio protegido (Red Natura 2000)"
+  # Semáforo de la nota (1-10). Los mismos cortes y colores que el mapa (contrato.Semaforo).
+  semaforo:
+    verde: {minimo: 7.0, color: "#1a9850"}
+    naranja: {minimo: 5.0, color: "#f39c12"}
+    rojo: {minimo: 1.0, color: "#d73027"}
+  # Perfiles de prioridad: otros pesos para las mismas 8 dimensiones (los del cuadro de mandos,
+  # contrato.Prioridad). "equilibrada" son los pesos de arriba.
+  perfiles:
+    energia_verde: {energia: 0.40, agua: 0.10, clima: 0.15, telecomunicaciones: 0.10,
+                    suelo_y_riesgos: 0.05, transporte: 0.05, socioeconomico: 0.05,
+                    regulatorio_ambiental: 0.10}
+    conectividad: {energia: 0.15, agua: 0.05, clima: 0.05, telecomunicaciones: 0.40,
+                   suelo_y_riesgos: 0.05, transporte: 0.15, socioeconomico: 0.15,
+                   regulatorio_ambiental: 0.0}
+    refrigeracion: {energia: 0.15, agua: 0.30, clima: 0.30, telecomunicaciones: 0.10,
+                    suelo_y_riesgos: 0.05, transporte: 0.0, socioeconomico: 0.05,
+                    regulatorio_ambiental: 0.05}
+    bajo_riesgo: {energia: 0.15, agua: 0.15, clima: 0.10, telecomunicaciones: 0.10,
+                  suelo_y_riesgos: 0.35, transporte: 0.0, socioeconomico: 0.05,
+                  regulatorio_ambiental: 0.10}

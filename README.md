@@ -44,6 +44,9 @@ src/
   validacion_modelos.py       objetivo, división y métricas comunes de los modelos de ML
                               (issue #58), ver docs/modelos.md
   modelos.py                  pendiente (todavía vacío, ver las issues)
+  modelos/                    un modelo de ML por miembro del equipo (issue #59)
+    modelo_olalla.py          regresión logística de Olalla (issue #87), ver docs/modelos.md
+    viabilidad_olalla.py      nota 1-10, color y sitio recomendado por provincia (issues #56 y #87)
 tests/                        tests automáticos (python -m pytest)
 comprobar_datos.py            comprueba que los datos generados están completos y cuadran
 run_pipeline.py               ejecuta descargas, limpiezas, la tabla única y el paso a Parquet
@@ -299,6 +302,42 @@ Necesita los Parquet de `data/silver/` y `data/gold/` (`python run_pipeline.py`)
 `data/raw/municipios/lineas_limite_gml.zip` (límites del IGN, por eso tarda un poco).
 Cómo evaluar un modelo propio con `evaluar_modelo`, el objetivo y sus limitaciones:
 [docs/modelos.md](docs/modelos.md). Comprobaciones: [docs/evidencias/P09.md](docs/evidencias/P09.md).
+
+### 10. Modelo de Olalla: regresión logística
+
+Regresión logística con penalización L2 y pesos por clase (desbalance), dentro de un
+`Pipeline` de scikit-learn con su preprocesado (imputación, logaritmo y estandarización).
+Se evalúa con la validación común del apartado 9 y se compara con sus líneas base:
+
+```powershell
+python -m src.modelos.modelo_olalla              # elección de C, resultados frente a las líneas base e importancia de variables
+python -m pytest tests/test_modelo_olalla.py     # tests del modelo
+```
+
+Necesita `data/gold/tabla_integrada.parquet` y `data/processed/objetivo_cpd.csv` (se crea con
+`python -m src.validacion_modelos`). Tarda unos segundos. Fórmulas, resultados e importancia
+de variables: [docs/modelos.md](docs/modelos.md#modelo-de-olalla-regresión-logística-issue-87).
+
+El modelo de Olalla incluye también la **viabilidad por provincia**: nota de 1 a 10 por
+municipio y provincia, color (verde ≥ 7, naranja ≥ 5, rojo < 5), municipio y polígono
+industrial recomendados con el porqué, y qué datos son estimados o faltan:
+
+```powershell
+python -m src.modelos.viabilidad_olalla                       # perfil equilibrado
+python -m src.modelos.viabilidad_olalla --perfil bajo_riesgo   # otros pesos (ver config.yaml)
+python -m pytest tests/test_viabilidad_olalla.py               # tests
+```
+
+Además de lo anterior necesita en Silver `red_electrica_municipios`, `red_electrica_nudos`,
+`suelo_industrial_municipios`, `suelo_industrial_areas`, `clima`, `riesgos_municipios`,
+`cpd_municipios`, `aeropuertos_municipios`, `espacios_protegidos_municipios`,
+`proyeccion_poblacion_municipios` y `agua_suministro_municipios` (si alguno está solo en CSV:
+`python -m src.convertir_parquet --solo <nombre>`). Escribe
+`data/gold/viabilidad_olalla_provincias.csv` (se abre en Excel) y los Parquet de municipios y
+provincias. Pesos, indicadores y colores se cambian en `config/config.yaml`
+(`viabilidad_olalla`). Fórmulas, leyenda y datos que faltan:
+[docs/modelos.md](docs/modelos.md#viabilidad-por-provincia-del-modelo-de-olalla-issues-56-y-87).
+Comprobaciones: [docs/evidencias/P10_olalla.md](docs/evidencias/P10_olalla.md).
 
 ## Cómo trabajamos (issues, ramas y pull requests)
 
