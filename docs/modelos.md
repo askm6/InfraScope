@@ -198,3 +198,286 @@ Cualquier modelo del equipo tiene que superar a estas dos (`lineas_base()`):
 4. Si la división no tuviera suficientes positivos en algún conjunto, no entrenar:
    documentarlo y acordar otra estrategia (por ejemplo, menos pliegues o agrupar por
    comunidad autónoma) u otro objetivo.
+
+## Modelo de Olalla: regresión logística (issue #87)
+
+Código: `src/modelos/modelo_olalla.py`. Tests: `tests/test_modelo_olalla.py`.
+Evidencias: `docs/evidencias/P10_olalla.md`.
+
+```powershell
+python -m src.modelos.modelo_olalla              # elección de C, resultados frente a las líneas base e importancia de variables
+python -m pytest tests/test_modelo_olalla.py
+```
+
+Usa el objetivo, los predictores, la división (semilla 42) y las métricas comunes de arriba,
+sin cambiar nada: se evalúa con `evaluar_modelo(crear_modelo(), datos)`.
+
+### Por qué una regresión logística
+
+- **Pocos positivos.** Con 41 municipios con CPD en el entrenamiento, un modelo sencillo
+  (11 coeficientes más el término independiente) tiene menos riesgo de sobreajuste
+  (overfitting) que un bosque de árboles con cientos de reglas.
+- **Explicable.** Cada coeficiente dice en qué dirección y cuánto mueve una variable la
+  probabilidad. Es lo que pide la #87 («explicar las variables más importantes»).
+- **Probado frente a otros.** En una prueba previa con la misma validación cruzada (sin mirar
+  la prueba), la logística fue la única que superó a la línea base de población en AUC-PR
+  (detalle en P10_olalla). Random Forest (0,245) y Gradient Boosting (0,127) quedaron muy
+  por debajo: con tan pocos positivos sus árboles se ajustan a municipios concretos. Esos
+  tipos de modelo los pueden probar otros miembros del equipo con otros ajustes.
+
+### El Pipeline (preprocesado + estimador)
+
+Todo va dentro del `Pipeline`, así que en cada pliegue se ajusta **solo con el
+entrenamiento** de ese pliegue (ni la validación ni la prueba influyen en medianas, medias
+o desviaciones).
+
+| Paso | Qué hace | Por qué |
+|---|---|---|
+| `comprobar` | Exige los mismos predictores del entrenamiento, numéricos | Un esquema distinto da error claro («Faltan predictores...») y no un resultado erróneo |
+| `imputar` | Vacíos → mediana del entrenamiento, más una columna 0/1 `missingindicator_*` | La mediana no se deja arrastrar por los valores extremos; el indicador conserva la información de que faltaba |
+| `quitar_constantes` | Quita columnas con varianza 0 | En la tabla integrada, `precio_medio_eur_mwh` es un único precio nacional de REE (media anual del mercado, `src/energia.py`): 65,28 €/MWh en todos los municipios, así que no los distingue. El precio real que paga un CPD sí varía (peajes según la tensión de conexión, contrato, sistemas de Baleares, Canarias, Ceuta y Melilla), pero ese dato no está por municipio |
+| `log` | Transformación logarítmica con signo | Población y demanda son muy asimétricas (de 6 a 3,5 millones de habitantes) |
+| `escalar` | Estandarización (z-score) | La regularización trata igual a todas las variables y los coeficientes se pueden comparar |
+| `logistica` | Regresión logística L2, C = 0,03, `class_weight="balanced"` | Estimador; tratamiento del desbalance de clases |
+
+### Fórmulas del modelo
+
+**Transformación logarítmica con signo** (admite ceros y la exportación neta, que puede ser
+negativa):
+
+$$x' = \operatorname{signo}(x)\cdot \ln(1 + |x|)$$
+
+**Estandarización**, con la media $\mu_j$ y la desviación típica $\sigma_j$ de la variable $j$
+calculadas en el entrenamiento:
+
+$$z_j = \frac{x'_j - \mu_j}{\sigma_j}$$
+
+**Regresión logística.** Combina las variables de forma lineal (el *logit* o log-odds) y lo
+pasa por la función sigmoide, que da un número entre 0 y 1:
+
+$$\text{logit} = \ln\frac{p}{1-p} = \beta_0 + \sum_{j} \beta_j z_j \qquad
+p = P(\texttt{tiene\_cpd}=1 \mid z) = \sigma(\text{logit}) = \frac{1}{1 + e^{-\text{logit}}}$$
+
+**Función de pérdida** que minimiza scikit-learn: entropía cruzada binaria (log-loss)
+ponderada por clase, más la penalización L2 (Ridge) sobre los coeficientes:
+
+$$\min_{\beta}\; \frac{1}{2}\sum_{j}\beta_j^2 \;+\; C\sum_{i=1}^{n} w_{y_i}\Big[-y_i\ln p_i - (1-y_i)\ln(1-p_i)\Big]$$
+
+- $C$ es la **inversa** de la fuerza de la regularización: un $C$ pequeño encoge más los
+  coeficientes hacia 0 y reduce el sobreajuste. Se eligió $C = 0{,}03$ con la media de AUC-PR
+  de la validación cruzada entre $\{0{,}003;\ 0{,}01;\ 0{,}03;\ 0{,}1;\ 0{,}3;\ 1\}$ (nunca con la prueba).
+- **Pesos por clase** (`class_weight="balanced"`), con $n$ municipios y $n_c$ de la clase $c$:
+
+  $$w_c = \frac{n}{2\, n_c}$$
+
+  En el entrenamiento completo (6.480 municipios, 41 con CPD): $w_1 = 6480/(2\cdot 41) \approx 79{,}0$
+  y $w_0 = 6480/(2\cdot 6439) \approx 0{,}50$. Equivocarse con un municipio con CPD cuesta unas
+  158 veces más que con uno sin CPD, así que el modelo no puede ignorar la clase minoritaria.
+
+**Cómo leer un coeficiente.** Si $\beta_j$ es el coeficiente de la variable $j$
+estandarizada, al subir esa variable una desviación típica (en escala logarítmica) con las
+demás fijas, las odds $p/(1-p)$ se multiplican por la **razón de odds** (odds ratio):
+
+$$OR_j = e^{\beta_j}$$
+
+$OR > 1$ sube la probabilidad de CPD; $OR < 1$ la baja.
+
+### Fórmulas de las métricas
+
+Con VP (verdaderos positivos), FP (falsos positivos) y FN (falsos negativos) al umbral 0,5:
+
+$$\text{precisión} = \frac{VP}{VP + FP} \qquad \text{exhaustividad} = \frac{VP}{VP + FN} \qquad
+F_1 = 2\cdot\frac{\text{precisión}\cdot\text{exhaustividad}}{\text{precisión}+\text{exhaustividad}}$$
+
+**AUC-PR** (average precision, la principal). Se ordenan los municipios por probabilidad y,
+para cada umbral $n$, se calcula la precisión $P_n$ y la exhaustividad $R_n$:
+
+$$AP = \sum_{n} (R_n - R_{n-1})\, P_n$$
+
+Un modelo al azar saca la prevalencia (0,006). **AUC-ROC**: área bajo la curva de la tasa de
+verdaderos positivos $VP/(VP+FN)$ frente a la de falsos positivos $FP/(FP+VN)$; es la
+probabilidad de que un municipio con CPD elegido al azar tenga más probabilidad que uno sin
+CPD (al azar = 0,5). **Precisión en k**, con $k$ = número de municipios con CPD del conjunto:
+
+$$\text{precisión@}k = \frac{\#\{\text{municipios con CPD entre los } k \text{ de mayor } p\}}{k}$$
+
+### Resultados (semilla 42)
+
+| Métrica | `base_poblacion` | `logistica_olalla` |
+|---|---|---|
+| AUC-PR validación (media ± desv.) | 0,353 ± 0,112 | **0,393 ± 0,139** |
+| AUC-ROC validación | 0,963 ± 0,022 | 0,957 ± 0,033 |
+| Precisión en k validación | 0,365 ± 0,075 | **0,417 ± 0,172** |
+| AUC-PR prueba | **0,710** | 0,601 |
+| AUC-ROC prueba | 0,988 | **0,990** |
+| Precisión en k prueba | 0,600 | 0,600 |
+| Precisión / exhaustividad / F1 prueba (umbral 0,5) | 0,013 / 1,000 / 0,026 | 0,059 / 1,000 / 0,112 |
+
+- En validación supera a la población en AUC-PR en 4 de los 5 pliegues, pero la mejora
+  (+0,04) es **menor que la desviación entre pliegues** (0,14): no es una mejora clara.
+- En prueba es **peor** que la población en AUC-PR (0,60 frente a 0,71) e igual en precisión
+  en k (6 de los 10 municipios con CPD entre los 10 primeros).
+- **Conclusión:** el modelo no mejora de forma fiable a la regla «más población, más CPD».
+  Con los predictores actuales, lo que mejor separa a los municipios con CPD es su tamaño.
+
+### Importancia de variables
+
+Coeficientes medios de los 5 pliegues (detalle en P10_olalla):
+
+| Variable | Coeficiente medio | Odds ratio | ¿Mismo signo en los 5 pliegues? |
+|---|---|---|---|
+| `demanda_mwh_estimada` | +1,40 | 4,04 | Sí |
+| `poblacion` | +1,01 | 2,74 | Sí |
+| `autoabastecimiento_pct` | −0,64 | 0,53 | Sí |
+| `porcentaje_trabaja_fuera_municipio` | +0,37 | 1,45 | No |
+| `renovable_pct` | +0,31 | 1,37 | No |
+| resto | entre −0,2 y +0,2 | | No |
+
+- **Demanda eléctrica y población** son las más importantes y siempre suben la probabilidad.
+  Están muy relacionadas entre sí (colinealidad), así que el reparto del peso entre las dos
+  no es interpretable: juntas significan «municipio grande».
+- **Autoabastecimiento** baja la probabilidad: los municipios que generan menos energía de
+  la que consumen (ciudades) tienen más CPD.
+- Las demás cambian de signo según el pliegue: **no se puede afirmar** que influyan.
+
+### Qué significan las predicciones y sus límites
+
+- La salida es una **puntuación para ordenar** municipios por parecido a los que hoy tienen
+  CPD, no la viabilidad técnica (ver «Limitaciones de la etiqueta»).
+- **No es una probabilidad calibrada.** Los pesos por clase inflan las probabilidades: con el
+  umbral 0,5 marca unos 170 municipios de prueba para 10 reales. Para decidir, usar el ranking
+  (los k primeros), no el umbral.
+- Un falso positivo puede ser un municipio parecido a los que tienen CPD donde no hay ninguno
+  registrado (o no está en PeeringDB/OSM).
+- Con 6-13 positivos por pliegue, los resultados dependen mucho de qué provincias caen en
+  cada conjunto.
+- Para mejorar habría que añadir predictores que no dependan solo del tamaño (conectividad,
+  suelo industrial, capacidad de la red eléctrica, riesgos) a la tabla integrada.
+
+## Viabilidad por provincia del modelo de Olalla (issues #56 y #87)
+
+Código: `src/modelos/viabilidad_olalla.py` · configuración: sección `viabilidad_olalla` de
+`config/config.yaml` · tests: `tests/test_viabilidad_olalla.py` · evidencias:
+[P10_olalla.md](evidencias/P10_olalla.md#6-viabilidad-por-provincia).
+
+La regresión logística de arriba responde a «¿qué municipios se parecen a los que ya tienen un
+CPD?». Esta parte responde a otra pregunta, la del enunciado: **«¿dónde es adecuado instalar
+un CPD?»**, con criterios explícitos y pesos que se pueden discutir y cambiar. Da:
+
+- una **nota de 1 a 10** por municipio y por provincia,
+- un **color** (semáforo) según la nota,
+- el **municipio y el polígono industrial** recomendados en cada provincia, con el porqué,
+- qué datos son **reales, estimados o faltan** en cada caso.
+
+```powershell
+python -m src.modelos.viabilidad_olalla                       # perfil equilibrado
+python -m src.modelos.viabilidad_olalla --perfil bajo_riesgo   # otros pesos (ver config.yaml)
+python -m pytest tests/test_viabilidad_olalla.py
+```
+
+Salidas (en `data/gold/`, se regeneran cada vez): `viabilidad_olalla_municipios.parquet` (una
+fila por municipio) y `viabilidad_olalla_provincias.parquet` / `.csv` (una fila por provincia;
+el CSV se abre en Excel). **Para actualizar** cuando cambien los datos basta con volver a
+ejecutar el comando; para cambiar pesos, indicadores o cortes del semáforo, se edita
+`config.yaml` sin tocar el código.
+
+### Criterios, datos y pesos
+
+| Criterio (dimensión) | Peso | Indicadores (sentido) | Fuente (Silver/Gold) |
+|---|---|---|---|
+| Disponibilidad eléctrica | 25 % | MW libres de demanda en el nudo de REE con capacidad más cercano (+, log); km a ese nudo (−, log); % renovable (+); % autoabastecimiento (+, log) | `red_electrica_municipios` (#71), `tabla_integrada` |
+| Agua | 15 % | coste del agua €/m³ (−); % de pérdidas reales de la red (−) | `tabla_integrada`, `agua_suministro_municipios` |
+| Clima (refrigeración) | 10 % | temperatura media (−); días > 30 °C (−) | `clima` (**estimado**) |
+| Conectividad | 15 % | CPD a menos de 50 km (+, log); máx. de redes en un CPD a 50 km (+, log) | `cpd_municipios` |
+| Suelo y riesgos | 15 % | hectáreas de suelo industrial (+, log); índice de riesgo de inundación/sismo (−) | `suelo_industrial_municipios`, `riesgos_municipios` (**estimado**) |
+| Accesibilidad | 5 % | índice de accesibilidad aérea (+) | `aeropuertos_municipios` |
+| Cercanía a clientes y empleo | 10 % | población (+, log); crecimiento a 10 años (+); % que trabaja fuera del municipio (+); tasa de paro (+, mano de obra disponible) | `tabla_integrada`, `proyeccion_poblacion_municipios` |
+| Medioambiente | 5 % | puntuación ambiental (+) | `espacios_protegidos_municipios` |
+
+(+) más es mejor · (−) más es peor · log = se aplica log(1 + x) porque la variable está muy
+sesgada. Los pesos dan más importancia a lo que más limita un CPD (potencia eléctrica) y son
+una decisión de diseño, no un dato: por eso hay **perfiles** alternativos (`energia_verde`,
+`conectividad`, `refrigeracion`, `bajo_riesgo`, los mismos del cuadro de mandos) para ver
+cuánto cambia el resultado.
+
+**Filtro eliminatorio:** si el centro del municipio está dentro de Red Natura 2000, el municipio
+queda *descartado* (sin nota). **Criterios críticos:** sin ningún dato de energía o agua sale
+*datos insuficientes* (sin nota). En ambos casos se guarda el motivo.
+
+### Fórmulas
+
+1. **Transformación** (solo indicadores con `log`): $x' = \ln(1 + x)$.
+2. **Winsorización** (recorte de extremos): $x'' = \min(\max(x',\,P_1),\,P_{99})$, con $P_1$ y
+   $P_{99}$ los percentiles 1 y 99 de ese indicador en toda España.
+3. **Escala mín-máx** de 0 a 1 (1 = mejor):
+   $v = \dfrac{x'' - \min}{\max - \min}$ si el indicador suma; $v = 1 - \dfrac{x'' - \min}{\max - \min}$ si resta.
+   Un indicador constante ($\max = \min$, por ejemplo el precio de la luz, igual en toda la
+   península) no diferencia a nadie y se excluye con un aviso.
+4. **Nota de cada criterio** $d$ del municipio $m$, de 1 a 10, con los $n_d$ indicadores que
+   tienen dato: $N_{m,d} = 1 + 9 \cdot \dfrac{1}{n_d}\sum_{i} v_{m,i}$.
+5. **Nota del municipio**, repartiendo el peso solo entre los criterios con dato ($D_m$):
+   $$N_m = \sum_{d \in D_m} \frac{w_d}{\sum_{k \in D_m} w_k}\, N_{m,d}$$
+   Cada sumando es el **aporte** del criterio; los aportes suman la nota, así se ve qué la
+   sube o la baja. Como cada $N_{m,d}$ está entre 1 y 10 y los pesos suman 1, $N_m$ también.
+6. **Datos estimados** (clima y riesgo solo existen para 29 municipios): cada municipio toma el
+   valor del municipio con dato más cercano (vecino más cercano, $k = 1$, distancia del
+   haversine). Se marca `estimado_<columna>` y se guarda de qué municipio viene y a cuántos km.
+   La columna `cobertura_estimada_pct` dice qué % del peso de la nota es estimado.
+7. **Provincia:** municipio recomendado $m^*$ = el de mayor $N_m$ entre los que tienen suelo
+   industrial registrado (si ninguno, el de mayor $N_m$). **Nota de la provincia** $= N_{m^*}$,
+   porque el CPD se construye en un solo sitio; se da también la nota media de la provincia
+   para comparar el conjunto. A igual nota gana el código INE más bajo (resultado estable).
+8. **Sitio dentro del municipio:** entre sus polígonos de suelo industrial de al menos
+   20.000 m² (la superficie del CPD de referencia, `cpd_referencia.superficie_m2`), el más
+   cercano al nudo de REE con capacidad. Distancia (haversine, $R = 6371$ km):
+   $$d = 2R \arcsin\sqrt{\sin^2\tfrac{\Delta\varphi}{2} + \cos\varphi_1 \cos\varphi_2 \sin^2\tfrac{\Delta\lambda}{2}}$$
+   Si ningún polígono llega a 20.000 m² se miran todos; sin coordenadas del nudo, el más grande.
+9. **Color:** verde si $N \ge 7$, naranja si $5 \le N < 7$, rojo si $N < 5$, gris sin nota.
+
+### Leyenda
+
+| Color | Rango de la nota | Significado | Código |
+|---|---|---|---|
+| 🟢 verde | de 7 a 10 | probabilidad alta de ser adecuada | `#1a9850` |
+| 🟠 naranja | de 5 a menos de 7 | probabilidad media | `#f39c12` |
+| 🔴 rojo | de 1 a menos de 5 | probabilidad baja | `#d73027` |
+| ⚪ gris | — | no se puede puntuar (faltan datos) | `#bdbdbd` |
+
+Son los mismos cortes y colores que el mapa del cuadro de mandos. «Probabilidad» se usa en
+sentido coloquial: la nota es un **índice ponderado**, no una probabilidad estadística
+calibrada.
+
+### Resultados (perfil equilibrado)
+
+- Municipios: 7.347 con nota (18 verdes, 4.072 naranjas, 3.257 rojos), 783 descartados por
+  Red Natura y 2 con datos insuficientes. Notas entre 2,95 y 7,30 (mediana 5,11).
+- Provincias (nota del municipio recomendado): **3 verdes** (Toledo · Illescas 7,3; Madrid ·
+  Leganés 7,3; Guadalajara 7,2), **47 naranjas** y **2 grises** (Ceuta y Melilla, sin datos
+  eléctricos de REE). Ninguna sale roja porque todas tienen al menos un municipio de 5 o más;
+  por **nota media**, 28 son naranjas y 22 rojas.
+- La tabla completa (52 filas, con municipio, polígono, hectáreas, coordenadas, enlace a Google
+  Maps, por qué y datos estimados) está en `data/gold/viabilidad_olalla_provincias.csv` y
+  resumida en las evidencias.
+- Columna informativa `parecido_cpd` (1-10): parecido del municipio con los que ya tienen CPD
+  según la regresión logística (predicción fuera de pliegue, sin ver su provincia). **No entra
+  en la nota.** Correlación de Spearman con la nota provincial: 0,22 (no significativa): las
+  dos partes del modelo miden cosas distintas.
+
+### Datos que faltan y supuestos
+
+No se inventa ninguna cifra: estos criterios del enunciado **no tienen datos** o los tienen
+incompletos, y así se refleja.
+
+| Criterio | Situación | Qué se hace | Qué habría que conseguir |
+|---|---|---|---|
+| Riesgo de incendio forestal | no hay fuente en el proyecto | no se puntúa | estadística de incendios forestales del MITECO por municipio |
+| Carreteras | no hay red viaria | la accesibilidad solo mide aeropuertos | distancia a autovías (Red de Carreteras del Estado / OSM) |
+| Fibra óptica | cobertura solo de 29 municipios grandes (~100 %) | no se usa: estimarla exageraría la fibra rural | cobertura de banda ancha por municipio (Ministerio para la Transformación Digital) |
+| Inundación y sismo | datos reales de 29 municipios | valor del municipio más cercano, marcado *estimado* | zonas inundables (SNCZI) e IGN para todos los municipios |
+| Clima | datos reales de 29 municipios | valor del municipio más cercano, marcado *estimado* | series de AEMET de más estaciones |
+| Ceuta y Melilla | sin datos de red eléctrica de REE | *datos insuficientes*, gris | datos de sus sistemas eléctricos aislados |
+
+En 45 de las 50 provincias con nota, el municipio recomendado tiene clima y riesgo estimados.
+El polígono se elige por cercanía al nudo con capacidad, pero **no se sabe si tiene parcelas
+libres** ni su precio: habría que comprobarlo en el catastro o con el ayuntamiento. La
+capacidad del nudo es la publicada por REE para demanda y puede cambiar.
