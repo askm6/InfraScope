@@ -1,0 +1,249 @@
+"""Tests del modo Real del cuadro de mandos conectado al modelo de Olalla (viabilidad_olalla) y al
+simulador (src/simulador.py). Los primeros no necesitan datos; el último se salta si faltan."""
+import pandas as pd
+import pytest
+
+from src.cuadro_mandos import datos, modelos_reales
+from src.cuadro_mandos.datos import c
+from src.modelos import viabilidad_olalla
+
+
+def proyecto(inversion=450, anios=10, prioridad=c.Prioridad.EQUILIBRADA, fuente=datos.Fuente.REAL):
+    return datos.Proyecto(inversion, anios, c.Refrigeracion.EVAPORATIVA, datos.pesos_como_tupla(prioridad.pesos),
+                          fuente=fuente)
+
+
+# ---------------- Pesos ----------------
+
+def test_equilibrada_usa_los_pesos_del_modelo_de_olalla():
+    configuracion = viabilidad_olalla.cargar_configuracion()
+
+    pesos = modelos_reales.pesos_del_modelo(c.Prioridad.EQUILIBRADA.pesos, configuracion)
+
+    assert pesos == configuracion.pesos           # no los de pesos_score (los de la vista previa)
+
+
+def test_otro_perfil_pasa_sus_pesos_al_modelo():
+    configuracion = viabilidad_olalla.cargar_configuracion()
+
+    pesos = modelos_reales.pesos_del_modelo(c.Prioridad.BAJO_RIESGO.pesos, configuracion)
+
+    assert pesos["suelo_y_riesgos"] == pytest.approx(0.35)
+    assert set(pesos) == {d.clave for d in c.Dimension}
+
+
+def test_la_ficha_ensena_los_pesos_con_los_que_el_modelo_calcula_la_nota():
+    configuracion = viabilidad_olalla.cargar_configuracion()
+
+    pesos = modelos_reales.pesos_de_la_nota(c.Prioridad.EQUILIBRADA.pesos)
+
+    total = sum(configuracion.pesos.values())
+    for d in c.Dimension:
+        assert pesos[d] == pytest.approx(configuracion.pesos[d.clave] / total)
+
+
+def test_el_empleo_se_escala_con_la_potencia():
+    from types import SimpleNamespace
+    referencia = SimpleNamespace(personal=120, potencia_ti_mw=30)       # el CPD de referencia: 4 personas/MW
+
+    assert modelos_reales.personal_del_proyecto(referencia, 30) == 120
+    assert modelos_reales.personal_del_proyecto(referencia, 1.3) == 5
+    assert modelos_reales.personal_del_proyecto(referencia, 0.01) == 1   # al menos una persona
+
+
+# ---------------- Nota del modelo en la tabla del mapa ----------------
+
+def test_municipio_sin_nota_del_modelo_queda_no_apto_con_su_motivo():
+    municipios = pd.DataFrame({"codigo_ine": ["45001", "45002"], "apto": [True, True],
+                               "motivo_descarte": [None, None]})
+    modelo = pd.DataFrame({
+        "nota": [7.5, None], "estado": ["con nota", "datos insuficientes"], "motivo": [None, "Faltan datos de: energia"],
+        **{d.columna: [6.0, None] for d in c.Dimension}, "superficie_industrial_ha": [10.0, 0.0]})
+
+    tabla = modelos_reales.unir_modelo(municipios, modelo)
+
+    assert tabla["nota"].tolist() == [7.5, 0.0]
+    assert tabla["apto"].tolist() == [True, False]
+    assert tabla.loc[1, "motivo_descarte"] == "Faltan datos de: energia"
+    assert pd.isna(tabla.loc[1, "dim_energia"])                    # sin datos: no se inventa un 5
+    assert (tabla["fuente_nota"] == modelos_reales.FUENTE_NOTA).all()
+
+
+def test_ranking_de_provincias_con_la_regla_del_modelo():
+    """El municipio recomendado es el de mejor nota CON suelo industrial (como por_provincia)."""
+    base = dict(codigo_ccaa="00", ccaa="X", semaforo="VERDE", color="#1a9850", latitud=40.0, longitud=-3.0, apto=True)
+    tabla = pd.DataFrame([
+        dict(base, codigo_provincia="45", provincia="Toledo", codigo_ine="45001", municipio="A", nota=8.0,
+             superficie_industrial_ha=0.0),
+        dict(base, codigo_provincia="45", provincia="Toledo", codigo_ine="45002", municipio="B", nota=7.0,
+             superficie_industrial_ha=12.0),
+        dict(base, codigo_provincia="09", provincia="Burgos", codigo_ine="09001", municipio="C", nota=7.5,
+             superficie_industrial_ha=5.0),
+    ])
+
+    ranking = modelos_reales.ranking_provincias(tabla)
+
+    assert ranking["provincia"].tolist() == ["Burgos", "Toledo"]
+    assert ranking.set_index("provincia").loc["Toledo", "municipio_recomendado"] == "B"
+    assert ranking.set_index("provincia").loc["Toledo", "n_aptos"] == 2          # cuenta todos los aptos
+
+
+# ---------------- Consumos desde el simulador ----------------
+
+def test_consumos_salen_del_simulador():
+    """CPD de referencia: 450 M€ -> 30 MW, utilización 0,7 y refrigeración evaporativa (PUE 1,35, WUE 1,2):
+    248.346 MWh y 220.752 m³ al año (docs/evidencias/P12.md). Precios de prueba: 100 €/MWh y 2 €/m³."""
+    municipios = pd.DataFrame({"precio_medio_eur_mwh": [100.0], "coste_unitario_eur_m3": [2.0]})
+
+    tabla = modelos_reales.consumos(municipios, proyecto())
+
+    fila = tabla.iloc[0]
+    assert fila["potencia_mw"] == pytest.approx(30)
+    assert fila["energia_gwh_anual"] == pytest.approx(248.3)
+    assert fila["agua_m3_anual"] == pytest.approx(220752)
+    assert fila["coste_energia_meur"] == pytest.approx(248.35)          # 248.346 × 100 × 10 / 10⁶
+    assert fila["coste_agua_meur"] == pytest.approx(4.415)              # 220.752 × 2 × 10 / 10⁶
+    assert list(tabla.columns) == list(modelos_reales.COLUMNAS_CONSUMOS)
+
+
+def test_indice_y_consumos_estan_conectados():
+    assert modelos_reales.conectado(modelos_reales.INDICE)
+    assert modelos_reales.conectado(modelos_reales.CONSUMOS)
+    assert not modelos_reales.conectado(modelos_reales.SIMULADOR)       # faltan las hipótesis de finanzas
+
+
+# ---------------- Ficha: las preguntas del enunciado ----------------
+
+def previsiones_falsas():
+    """Dos años de previsión mensual (12 meses × 1.000 MWh): solo el primero comprobado con datos reales."""
+    fechas = pd.date_range("2026-01-01", periods=24, freq="MS")
+    return pd.DataFrame({"ambito": "Madrid", "fecha": fechas, "prevision": 1000.0,
+                         "dentro_horizonte_evaluado": [True] * 12 + [False] * 12})
+
+
+def test_demanda_de_la_comunidad_encuentra_su_serie_y_suma_por_anio():
+    anual = modelos_reales.demanda_anual_ccaa(previsiones_falsas(), "Comunidad de Madrid")
+
+    assert anual["anio"].tolist() == [2026, 2027]
+    assert anual["gwh"].tolist() == pytest.approx([12.0, 12.0])        # 12 × 1.000 MWh = 12 GWh
+    assert anual["comprobado"].tolist() == [True, False]
+
+
+def test_comunidad_sin_serie_de_prevision_no_da_grafica():
+    assert modelos_reales.demanda_anual_ccaa(previsiones_falsas(), "Ciudad Autónoma de Ceuta") is None
+    assert modelos_reales.demanda_anual_ccaa(previsiones_falsas(), float("nan")) is None
+
+
+def test_ficha_calcula_el_peso_sobre_el_municipio_y_la_red():
+    from types import SimpleNamespace
+    fila = pd.Series({"demanda_mwh_estimada": 200_000.0, "poblacion": 10_000, "coste_operativo_meur": 50.0})
+    extra = pd.Series({"suministro_total_l_hab_dia": 200.0, "nudo_con_capacidad_cercano": "NUDO 220",
+                       "nudo_con_capacidad_km": 12.0, "nudo_con_capacidad_disp_rdt_demanda_mw": 30.0,
+                       "riesgo_ambiental": "bajo"})
+    balance = SimpleNamespace(energia_red_mwh=100_000.0, agua_m3_anio=73_000.0, empleo_directo=50)
+    p = proyecto(anios=10)
+
+    f = modelos_reales.ficha(fila, extra, balance, p)
+
+    assert f["luz_pct"] == pytest.approx(50.0)                         # 100.000 / 200.000 MWh
+    assert f["agua_municipio_m3"] == pytest.approx(730_000.0)          # 200 L × 10.000 hab × 365 / 1.000
+    assert f["agua_pct"] == pytest.approx(10.0)
+    assert f["mw_necesarios"] == pytest.approx(p.potencia_mw * p.refrigeracion.pue)
+    assert f["cabe_en_la_red"] == (30.0 >= f["mw_necesarios"])
+    assert f["coste_anual_meur"] == pytest.approx(5.0)
+    assert f["co2_t_anio"] is None                                     # sin factor de emisión
+
+
+def test_ficha_sin_datos_del_municipio_no_inventa_porcentajes():
+    from types import SimpleNamespace
+    fila = pd.Series({"demanda_mwh_estimada": float("nan"), "poblacion": 10_000, "coste_operativo_meur": 50.0})
+    balance = SimpleNamespace(energia_red_mwh=100_000.0, agua_m3_anio=73_000.0, empleo_directo=50)
+
+    f = modelos_reales.ficha(fila, None, balance, proyecto())
+
+    assert f["luz_pct"] is None and f["agua_pct"] is None
+    assert f["mw_libres"] is None and f["cabe_en_la_red"] is None
+
+
+def test_explicaciones_dicen_con_palabras_que_significa_cada_dato():
+    fila = pd.Series({"municipio": "Villa", "pct_perdidas_reales": 20.0, "dist_min_km": 5.0,
+                      "coste_energia_meur": 9.0, "coste_agua_meur": 1.0})
+    f = {"luz_pct": 130.0, "cabe_en_la_red": False, "mw_libres": 16.0, "mw_necesarios": 40.5}
+    demanda = pd.DataFrame({"anio": [2026, 2035], "gwh": [100.0, 120.0], "comprobado": [True, False]})
+
+    textos = modelos_reales.explicaciones(f, fila, demanda)
+
+    assert textos["peso"].startswith("Más que todo el municipio")
+    assert textos["red"].startswith("No cabe")
+    assert "se pierden 20" in textos["agua"]
+    assert "90 %" in textos["coste"]                                    # 9 / (9 + 1)
+    assert "sube (+20,0 %" in textos["demanda"]
+
+
+def test_explicacion_del_agua_de_refrigeracion():
+    fila = pd.Series({"municipio": "Villa"})
+    f = {"luz_pct": None, "cabe_en_la_red": None, "mw_libres": None, "mw_necesarios": 1.0,
+         "refrigeracion": c.Refrigeracion.EVAPORATIVA, "agua_cpd_m3": 1200.0, "agua_habitantes": 30.0}
+
+    texto = modelos_reales.explicaciones(f, fila)["refrigeracion"]
+
+    assert "1,20 litros por cada kWh" in texto
+    assert "unas 30 personas de Villa" in texto
+    assert "unos 50 m³" in texto            # inmersión: 1.200 × 0,05 / 1,2
+
+
+def test_sin_datos_no_hay_explicacion():
+    fila = pd.Series({"municipio": "Villa"})
+    f = {"luz_pct": None, "cabe_en_la_red": None, "mw_libres": None, "mw_necesarios": 1.0}
+
+    textos = modelos_reales.explicaciones(f, fila)
+
+    assert textos["peso"] is None and textos["agua"] is None and textos["demanda"] is None
+    assert textos["red"].startswith("No se puede saber")
+
+
+def test_grafica_separa_lo_comprobado_de_lo_extrapolado():
+    from src.cuadro_mandos import componentes as ui
+
+    svg = ui.grafica_anual([2026, 2027, 2028], [10.0, 11.0, 12.0], [True, True, False], "GWh")
+
+    assert "class='real'" in svg and "class='extrapolado'" in svg
+    assert "2026 · 10 GWh" in svg and "2028 · 12 GWh" in svg
+    assert ui.grafica_anual([2026], [10.0], [True], "GWh") == ""
+
+
+# ---------------- Con los datos reales ----------------
+
+def test_el_mapa_da_la_misma_provincia_que_el_modelo():
+    """Con los datos del proyecto, la provincia n.º 1 del modo Real es la de python -m src.modelos.viabilidad_olalla."""
+    if c.archivos_que_faltan():
+        pytest.skip("faltan los datos del cuadro de mandos: python -m src.cuadro_mandos.preparar_datos")
+    try:
+        tabla_modelo = viabilidad_olalla.cargar_tabla()
+    except FileNotFoundError as error:
+        pytest.skip(f"faltan los datos del modelo: {error}")
+    configuracion = viabilidad_olalla.cargar_configuracion()
+    resultado = viabilidad_olalla.calcular(tabla_modelo, configuracion).municipios
+    esperado = viabilidad_olalla.por_provincia(resultado, tabla_modelo)
+
+    ranking = modelos_reales.ranking_provincias(modelos_reales.municipios(proyecto()))
+
+    assert ranking["codigo_provincia"].iloc[0] == esperado["codigo_provincia"].iloc[0]
+    assert ranking["codigo_ine_recomendado"].iloc[0] == esperado["codigo_ine_recomendado"].iloc[0]
+
+
+# ---------------- Coordenadas del sitio del modelo ----------------
+
+def test_las_coordenadas_son_las_del_poligono_del_modelo():
+    sitios = pd.DataFrame({"sitio_poligono": ["45_344"], "sitio_hectareas": [79.5], "sitio_latitud": [40.11198],
+                           "sitio_longitud": [-3.85957]}, index=pd.Index(["45081"], name="codigo_ine"))
+    municipios = pd.DataFrame({"codigo_ine": ["45081", "45002"], "latitud": [40.12, 40.0], "longitud": [-3.84, -4.0]})
+
+    tabla = modelos_reales.anadir_sitios(municipios, sitios)
+
+    lat, lon, decimales, texto = c.coordenadas_del_sitio(tabla.iloc[0])
+    assert (lat, lon, decimales) == (40.11198, -3.85957, 5)
+    assert "45_344" in texto and "79,5 ha" in texto
+    lat, lon, decimales, texto = c.coordenadas_del_sitio(tabla.iloc[1])   # sin polígono: el punto del municipio
+    assert (lat, lon, decimales) == (40.0, -4.0, 4)
+    assert "Punto de referencia" in texto

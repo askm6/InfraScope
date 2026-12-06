@@ -216,8 +216,7 @@ def puntuar(tabla):
 def metadatos():
     return {
         "generado": date.today().isoformat(),
-        "aviso": "Puntuación provisional: percentil de cada indicador entre los 8.132 municipios (0-10). "
-                 "La definitiva llega con el índice de la issue #40.",
+        "aviso": "Puntuación provisional: percentil de cada indicador entre los 8.132 municipios (0-10).",
         "dimensiones": {d: [{"columna": c, "mas_es_mejor": m, "estimado": c in sum(ESTIMADOS.values(), [])}
                             for c, m in ind] for d, ind in INDICADORES.items()},
         "notas": {

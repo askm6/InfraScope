@@ -18,7 +18,7 @@ CLAVE_FUENTE = "fuente_datos"
 
 class Fuente(Enum):
     """De dónde salen las notas y los costes (botón de la barra de arriba)."""
-    PREVIA = ("Vista previa", "visibility")      # lo de ahora: nota y costes provisionales del prototipo
+    PREVIA = ("Vista previa", "visibility")      # nota del modelo de Olalla y costes provisionales del prototipo
     REAL = ("Real", "model_training")            # los modelos del proyecto (modelos_reales.py)
 
     def __init__(self, etiqueta, icono):
@@ -58,15 +58,16 @@ def municipios(proyecto):
     modelos (modelos_reales.py; si falta alguno necesario, lanza ModelosPendientes)."""
     if proyecto.fuente is Fuente.REAL:
         return modelos_reales.municipios(proyecto)
-    tabla = c.con_nota(c.cargar_municipios(), proyecto.pesos_dict)
+    tabla = modelos_reales.con_nota_del_modelo(c.cargar_municipios(), proyecto.pesos_dict)   # modelo de Olalla
     return c.estimar_costes(tabla, proyecto.inversion_meur, proyecto.anios, proyecto.refrigeracion)
 
 
 @st.cache_data(show_spinner=False)
 def provincias(proyecto):
-    """Una fila por provincia (nota de su mejor municipio apto), de mejor a peor."""
+    """Una fila por provincia, de mejor a peor, con la regla del modelo de Olalla: su municipio recomendado es
+    el de mejor nota con suelo industrial (modelos_reales.ranking_provincias)."""
     tabla = municipios(proyecto)
-    ranking = c.ranking_provincias(tabla)
+    ranking = modelos_reales.ranking_provincias(tabla)
     costes = tabla.set_index("codigo_ine")["coste_operativo_meur"]
     return ranking.assign(coste_operativo_meur=ranking["codigo_ine_recomendado"].map(costes))
 

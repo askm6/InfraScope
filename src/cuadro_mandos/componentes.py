@@ -5,6 +5,7 @@ Los iconos son de Material Symbols (la misma familia que usa Streamlit), no emoj
 from enum import Enum
 from html import escape
 
+import pandas as pd
 import streamlit as st
 
 from src.cuadro_mandos.datos import c
@@ -18,14 +19,14 @@ DIMENSION_POR_ETIQUETA = {d.etiqueta: d for d in c.Dimension}
 
 
 class ModeloPendiente(Enum):
-    """Lo que mostrarán los modelos cuando estén listos (issue, título, unidad)."""
-    RECUPERACION = ("#43", "Recuperación", "años")
-    VAN = ("#43", "VAN", "M€")
-    TIR = ("#43", "TIR", "%")
-    PROBABILIDAD = ("#41", "Similitud con CPD reales", "%")
+    """Lo que mostrarán los modelos cuando estén listos (título, unidad)."""
+    RECUPERACION = ("Recuperación", "años")
+    VAN = ("VAN", "M€")
+    TIR = ("TIR", "%")
+    PROBABILIDAD = ("Similitud con CPD reales", "%")
 
-    def __init__(self, issue, titulo, unidad):
-        self.issue, self.titulo, self.unidad = issue, titulo, unidad
+    def __init__(self, titulo, unidad):
+        self.titulo, self.unidad = titulo, unidad
 
 
 def html(contenido):
@@ -71,6 +72,12 @@ def barras_dimensiones(fila, pesos, estilo):
     filas = []
     for _, d in c.desglose(fila, pesos).iterrows():
         dimension = DIMENSION_POR_ETIQUETA[d["dimension"]]
+        if pd.isna(d["nota_dimension"]):         # modo Real: el modelo no tiene datos de esta dimensión
+            filas.append(
+                f"<div class='dim' style='--i:{len(filas)}' title='{escape(dimension.descripcion)}'><div class='ico'>{icono(ICONO_DIMENSION[dimension], 16)}</div>"
+                f"<div><div class='nombre'>{escape(dimension.etiqueta)}<span>sin datos: no cuenta</span></div>"
+                f"<div class='pista'><div style='width:0%'></div></div></div><b>—</b></div>")
+            continue
         filas.append(
             f"<div class='dim' style='--i:{len(filas)}' title='{escape(dimension.descripcion)}'><div class='ico'>{icono(ICONO_DIMENSION[dimension], 16)}</div>"
             f"<div><div class='nombre'>{escape(dimension.etiqueta)}<span>pesa {d['peso'] * 100:.0f} %</span></div>"
@@ -86,13 +93,66 @@ def metrica(etiqueta, valor, unidad):
 
 
 def pendiente(modelo):
-    """Dato que dará un modelo todavía sin hacer: nombre, guion y la issue en la que llega."""
-    return (f"<span class='pendiente' title='Llega con el modelo de la issue {modelo.issue}'>"
-            f"{escape(modelo.titulo)} <b>—</b> <i>{modelo.issue}</i></span>")
+    """Dato que dará un modelo todavía sin hacer: nombre, guion y «pendiente»."""
+    return (f"<span class='pendiente' title='Todavía no está disponible'>"
+            f"{escape(modelo.titulo)} <b>—</b> <i>pendiente</i></span>")
 
 
 def rejilla(piezas):
     return "<div class='metricas'>" + "".join(piezas) + "</div>"
+
+
+def peso(etiqueta, porcentaje, detalle):
+    """Barra de cuánto pesa el CPD sobre el municipio (luz o agua). Por encima del 100 % la barra se llena
+    y se pinta de aviso: el CPD gastaría más que todo el municipio."""
+    if porcentaje is None:
+        return (f"<div class='peso'><div class='nombre'>{escape(etiqueta)}<b>sin datos</b></div>"
+                f"<div class='pista'><div style='width:0%'></div></div></div>")
+    clase = " alto" if porcentaje >= 100 else ""
+    return (f"<div class='peso{clase}'><div class='nombre'>{escape(etiqueta)}<b>{numero(porcentaje)} %</b></div>"
+            f"<div class='pista'><div style='width:{min(porcentaje, 100):.0f}%'></div></div>"
+            f"<div class='aviso'>{escape(detalle)}</div></div>")
+
+
+def dato_lista(icono_nombre, texto_html, marca=None):
+    """Línea con icono y texto. `marca` True/False añade un ✓ verde o un ✗ rojo (p. ej. ¿cabe en la red?)."""
+    simbolo = "" if marca is None else icono("check_circle" if marca else "cancel", 16)
+    clase = "" if marca is None else (" si" if marca else " no")
+    return (f"<div class='dato-lista{clase}'>{icono(icono_nombre, 16)}<span>{texto_html}</span>"
+            f"<i>{simbolo}</i></div>")
+
+
+def grafica_anual(anios, valores, comprobados, unidad, ancho=300, alto=64):
+    """Línea pequeña en SVG con un punto por año. El tramo comprobado con datos reales va continuo y el
+    resto (extrapolado) discontinuo, para que no parezca igual de seguro."""
+    if len(valores) < 2:
+        return ""
+    bajo, alto_valor = min(valores), max(valores)
+    margen = (alto_valor - bajo) * 0.15 or abs(alto_valor) * 0.05 or 1
+    bajo, alto_valor = bajo - margen, alto_valor + margen
+    x = [8 + i * (ancho - 16) / (len(valores) - 1) for i in range(len(valores))]
+    y = [alto - 6 - (v - bajo) / (alto_valor - bajo) * (alto - 12) for v in valores]
+    puntos = [f"{a:.1f},{b:.1f}" for a, b in zip(x, y)]
+    ultimo = max([i for i, ok in enumerate(comprobados) if ok], default=0)
+    continuo = " ".join(puntos[:ultimo + 1])
+    discontinuo = " ".join(puntos[ultimo:])
+    circulos = "".join(f"<circle cx='{a:.1f}' cy='{b:.1f}' r='2.2'/>" for a, b in zip(x, y))
+    return (f"<div class='grafica'><svg viewBox='0 0 {ancho} {alto}' preserveAspectRatio='none'>"
+            f"<polyline class='real' points='{continuo}'/><polyline class='extrapolado' points='{discontinuo}'/>"
+            f"{circulos}</svg><div class='ejes'><span>{anios[0]} · {numero(valores[0], 0)} {escape(unidad)}</span>"
+            f"<span>{anios[-1]} · {numero(valores[-1], 0)} {escape(unidad)}</span></div></div>")
+
+
+def lectura(texto):
+    """Qué significa el dato, en una frase (debajo de cada bloque de la ficha). Nada si no hay texto."""
+    if not texto:
+        return ""
+    return f"<div class='lectura'>{icono('lightbulb', 15)}<span>{escape(texto)}</span></div>"
+
+
+def que_mide(texto):
+    """Subtítulo pequeño bajo una sección: qué pregunta responde ese bloque."""
+    return f"<div class='que-mide'>{escape(texto)}</div>"
 
 
 def nota_aviso(texto):

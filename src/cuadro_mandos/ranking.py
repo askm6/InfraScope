@@ -49,12 +49,13 @@ CSS = """
 def _fila(f, estilo):
     # Medallas para los 3 primeros y barra del color de su nota; el n.º 1, resaltado (fila y barra)
     top = " top" if f["posicion"] == 1 else ""
+    latitud, longitud, decimales, _ = c.coordenadas_del_sitio(f)       # polígono del modelo de Olalla
     return (f"<div class='fila-ranking{top}' style='--i:{f['posicion']}'><span class='n p{f['posicion']}'>{f['posicion']}</span>"
             f"<span><b>{escape(f['provincia'])}</b><div class='sub'>{escape(str(f['ccaa']))}</div></span>"
             f"<div class='pista'><div style='width:{f['nota'] * 10:.0f}%;background:{estilo.hex_nota(f['nota'], primero=f['posicion'] == 1)}'></div></div>"
             f"<span class='num'><b>{ui.numero(f['nota'])}</b></span>"
             f"<span>{escape(f['municipio_recomendado'])}<div class='sub'>"
-            f"<code>{c.coordenadas_texto(f['latitud'], f['longitud'])}</code></div></span>"
+            f"<code>{c.coordenadas_texto(latitud, longitud, decimales)}</code></div></span>"
             f"<span class='num'>{ui.numero(f['coste_operativo_meur'])} M€</span></div>")
 
 
@@ -63,8 +64,10 @@ CABECERA = ("<div class='fila-ranking cabecera'><span>#</span><span>Provincia</s
 
 
 def _csv(filtrado):
-    tabla = filtrado[["posicion", "provincia", "ccaa", "nota", "semaforo", "municipio_recomendado", "latitud",
-                      "longitud", "coste_operativo_meur"]]
+    columnas = ["posicion", "provincia", "ccaa", "nota", "semaforo", "municipio_recomendado", "latitud", "longitud",
+                *[s for s in ("sitio_poligono", "sitio_hectareas", "sitio_latitud", "sitio_longitud") if s in filtrado],
+                "coste_operativo_meur"]
+    tabla = filtrado[columnas]
     return tabla.to_csv(index=False).encode("utf-8-sig")
 
 

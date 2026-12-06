@@ -6,6 +6,7 @@
 """
 from html import escape
 
+import pandas as pd
 import streamlit as st
 
 from src.cuadro_mandos import componentes as ui
@@ -82,18 +83,18 @@ def _volver_a_vista_previa():
 
 
 def _fila_modelo(modelo):
-    """Un modelo: qué da, si hace falta para el mapa, su issue y si está conectado."""
+    """Un modelo: qué da, si hace falta para el mapa y si está conectado (en la app no se enseñan issues)."""
     conectado = modelos_reales.conectado(modelo)
     necesario = "<em>necesario para el mapa</em>" if modelo.necesario else ""
     return (f"<div class='modelo {'conectado' if conectado else 'pendiente'}'><i></i>"
             f"<div><b>{escape(modelo.nombre)}</b><small>Da {escape(modelo.da)}.</small>{necesario}</div>"
-            f"<span class='issue'>{modelo.issue}</span></div>")
+            f"<span class='issue'>{'listo' if conectado else 'pendiente'}</span></div>")
 
 
 def modelos_pendientes(pendientes):
     """En modo Real, mientras falten modelos: en el sitio de la columna de España, qué modelos faltan, qué da
-    cada uno y su issue. En cuanto se conecten (modelos_reales.py), sale el mapa con sus notas."""
-    faltan = " y ".join(f"«{m.nombre}» ({m.issue})" for m in pendientes)
+    cada uno y si está listo. En cuanto se conecten (modelos_reales.py), sale el mapa con sus notas."""
+    faltan = " y ".join(f"«{m.nombre}»" for m in pendientes)
     with st.container(key="top"):                  # mismo sitio y estilo que la columna de España
         ui.html("<div class='eyebrow'><span class='vivo esperando'></span>Modo real<span>modelos del proyecto</span></div>"
                 "<div class='titular'>Aquí saldrán las notas <em>de los modelos</em></div>"
@@ -101,7 +102,7 @@ def modelos_pendientes(pendientes):
                 "ranking saldrán con sus datos, sin cambiar nada más.</p>")
         st.button("Ver la vista previa", icon=":material/visibility:", key="ver_vista_previa", type="primary",
                   on_click=_volver_a_vista_previa, use_container_width=True)
-        ui.html("<div class='lista-cabeza'><span class='cejilla'>Los modelos</span><span class='aviso'>issue</span></div>"
+        ui.html("<div class='lista-cabeza'><span class='cejilla'>Los modelos</span><span class='aviso'>estado</span></div>"
                 "<div class='modelos'>" + "".join(_fila_modelo(m) for m in modelos_reales.MODELOS) + "</div>")
 
 
@@ -149,7 +150,7 @@ def detalle(proyecto, ranking, estilo):
         avisos = [fila["motivo_descarte"]] if not fila["apto"] else []
         for aviso in avisos + c.dimensiones_sin_datos(fila) + c.datos_estimados(fila):
             ui.html(ui.nota_aviso(aviso))
-        ui.html(ui.seccion("Por qué saca esta nota") + ui.barras_dimensiones(fila, proyecto.pesos_dict, estilo))
+        ui.html(ui.seccion("Por qué saca esta nota") + ui.barras_dimensiones(fila, modelos_reales.pesos_de_la_nota(proyecto.pesos_dict), estilo))
         _tu_cpd(fila, proyecto)
         _otros_sitios(proyecto, codigo, elegido, estilo)
 
@@ -172,20 +173,123 @@ def _coordenadas(fila):
     izquierda, derecha = st.columns([1.6, 1], vertical_alignment="center", gap="small")
     # Sin st.code: su coloreador de código congelaba la página ~400 ms la primera vez. Un clic las
     # selecciona enteras (user-select: all) y se copian con Ctrl+C
+    latitud, longitud, decimales, que_son = c.coordenadas_del_sitio(fila)     # las del modelo de Olalla
     with izquierda:
         ui.html(f"<div class='coordenadas' title='Pulsa para seleccionarlas y cópialas con Ctrl+C'>"
-                f"{ui.icono('my_location', 15)}<code>{c.coordenadas_texto(fila['latitud'], fila['longitud'])}</code></div>")
-    derecha.link_button("Maps", c.enlace_google_maps(fila["latitud"], fila["longitud"]), icon=":material/map:",
+                f"{ui.icono('my_location', 15)}<code>{c.coordenadas_texto(latitud, longitud, decimales)}</code></div>")
+    derecha.link_button("Maps", c.enlace_google_maps(latitud, longitud), icon=":material/map:",
                         use_container_width=True)
-    ui.html("<div class='aviso coordenadas-que-son'>Punto de referencia del municipio, no una parcela concreta.</div>")
+    ui.html(f"<div class='aviso coordenadas-que-son'>{escape(que_son)}</div>")
+
+
+# Estilo de los bloques de «Tu centro de datos aquí» (solo los usa la ficha)
+CSS_FICHA = """<style>
+.peso { margin-top: 10px; }
+.peso .nombre { display: flex; justify-content: space-between; font-size: 0.8rem; }
+.peso .nombre b { font-variant-numeric: tabular-nums; }
+.peso .pista { height: 4px; border-radius: 4px; background: var(--borde); margin: 5px 0 3px; overflow: hidden; }
+.peso .pista div { height: 100%; border-radius: 4px; background: var(--acento); }
+.peso.alto .pista div { background: var(--c-poco); }
+.dato-lista { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: start;
+  font-size: 0.8rem; line-height: 1.4; margin-top: 8px; color: var(--texto); }
+.dato-lista > .material-symbols-rounded { color: var(--suave); }
+.dato-lista.si i { color: var(--c-muy); } .dato-lista.no i { color: var(--c-poco); }
+.dato-lista i { font-style: normal; }
+.grafica svg { width: 100%; height: 64px; display: block; margin-top: 8px; }
+.grafica polyline { fill: none; stroke: var(--acento); stroke-width: 2; }
+.grafica polyline.extrapolado { stroke-dasharray: 4 4; opacity: 0.7; }
+.grafica circle { fill: var(--acento); }
+.grafica .ejes { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--suave); }
+.que-mide { font-size: 0.74rem; color: var(--suave); margin: -4px 0 8px; line-height: 1.4; }
+.lectura { display: grid; grid-template-columns: 16px 1fr; gap: 7px; margin: 8px 0 4px; padding: 8px 10px;
+  border-left: 2px solid var(--acento); background: var(--acento-suave); border-radius: 0 10px 10px 0;
+  font-size: 0.76rem; line-height: 1.45; color: var(--texto); }
+.lectura .material-symbols-rounded { color: var(--acento); }
+</style>"""
+
+
+def _sin_dato(valor, texto):
+    return "sin datos" if valor is None or pd.isna(valor) else texto
 
 
 def _tu_cpd(fila, proyecto):
-    ui.html(ui.seccion("Tu centro de datos aquí") + ui.rejilla([
-        ui.metrica(f"Energía y agua · {proyecto.anios} años", ui.numero(fila["coste_operativo_meur"]), "M€"),
-        ui.metrica("Potencia", ui.numero(proyecto.potencia_mw), "MW")])
-        + "<div class='pendientes'>" + "".join(ui.pendiente(m) for m in ui.ModeloPendiente) + "</div>"
-        + f"<div class='aviso' style='margin-top:6px'>{c.AVISO_COSTES}</div>")
+    """Lo que supondría el CPD del usuario en este municipio. Cada bloque responde, sin escribir la pregunta, a
+    una del enunciado (impacto sobre la luz y el agua, capacidad de la red, agua, entorno, demanda futura y
+    coste) y acaba con una frase que explica qué significa el dato (modelos_reales.explicaciones)."""
+    f = modelos_reales.ficha_del_municipio(fila, proyecto)
+    demanda = modelos_reales.demanda_de_la_comunidad(fila.get("ccaa"))
+    texto = modelos_reales.explicaciones(f, fila, demanda)
+    anual = f["coste_anual_meur"]
+    ui.html(CSS_FICHA + ui.seccion("Tu centro de datos aquí")
+            + ui.que_mide(f"Lo que costaría tener funcionando un CPD de {ui.numero(proyecto.potencia_mw)} MW "
+                          f"en {fila['municipio']} durante {proyecto.anios} años.")
+            + ui.rejilla([
+                ui.metrica(f"Energía y agua · {proyecto.anios} años", ui.numero(fila["coste_operativo_meur"]), "M€"),
+                ui.metrica("Al año", _sin_dato(anual, ui.numero(anual or 0, 2)), "M€"),
+                ui.metrica("Potencia", ui.numero(proyecto.potencia_mw), "MW"),
+                ui.metrica("Empleo directo · estimado", ui.numero(f["empleo_directo"], 0), "personas"),
+                ui.metrica("Agua para refrigerar", ui.numero(f["agua_cpd_m3"], 0), "m³/año"),
+                ui.metrica("Agua al día", ui.numero(f["agua_cpd_m3_dia"], 0), "m³/día")])
+            + ui.lectura(texto["coste"]) + ui.lectura(texto["refrigeracion"])
+            + "<div class='pendientes'>" + "".join(ui.pendiente(m) for m in ui.ModeloPendiente) + "</div>"
+            + f"<div class='aviso' style='margin-top:6px'>{c.AVISO_COSTES}</div>")
+
+    # ¿Cuánto pesa sobre el municipio?
+    luz = f["luz_pct"]
+    detalle_luz = (f"Gastaría {ui.numero(luz / 100)} veces la luz de todo {fila['municipio']}." if luz and luz >= 100
+                   else f"De la luz que consume hoy {fila['municipio']}.")
+    ui.html(ui.seccion("Cuánto pesa sobre el municipio")
+            + ui.que_mide("El consumo del CPD comparado con lo que gasta hoy todo el municipio.")
+            + ui.peso("Luz", luz, detalle_luz)
+            + ui.peso("Agua", f["agua_pct"], f"Del agua que se suministra hoy en {fila['municipio']}.")
+            + ui.lectura(texto["peso"]))
+
+    # ¿Aguantan la red eléctrica y el agua?
+    if f["mw_libres"] is None:
+        red = f"Pide {ui.numero(f['mw_necesarios'])} MW a la red. No hay datos de nudos con capacidad cerca."
+    else:
+        red = (f"Pide <b>{ui.numero(f['mw_necesarios'])} MW</b> a la red (servidores × PUE). El nudo con capacidad "
+               f"más cercano, {escape(str(f['nudo']))}, tiene {ui.numero(f['mw_libres'], 0)} MW libres a "
+               f"{ui.numero(f['nudo_km'])} km.")
+    perdidas = fila.get("pct_perdidas_reales")
+    agua = (f"Agua a {_sin_dato(fila.get('coste_unitario_eur_m3'), ui.numero(fila.get('coste_unitario_eur_m3') or 0, 2) + ' €/m³')}"
+            + ("" if perdidas is None or pd.isna(perdidas) else f"; la red pierde el {ui.numero(perdidas, 0)} %")
+            + f". El CPD gastaría {ui.numero(f['agua_cpd_m3'], 0)} m³ al año para refrigerarse.")
+    ui.html(ui.seccion("Red eléctrica y agua")
+            + ui.que_mide("Si la subestación más cercana puede darle la luz que necesita y cómo está el agua.")
+            + ui.dato_lista("bolt", red, f["cabe_en_la_red"]) + ui.lectura(texto["red"])
+            + ui.dato_lista("water_drop", agua) + ui.lectura(texto["agua"]))
+
+    # Entorno: renovables, CO2 y espacios protegidos
+    renovable = fila.get("renovable_pct")
+    lineas = [ui.dato_lista("solar_power", _sin_dato(renovable, f"La luz de {escape(str(fila['ccaa']))} es renovable al "
+                                                     f"{ui.numero(renovable or 0)} %."))]
+    if f["co2_t_anio"] is not None:
+        lineas.append(ui.dato_lista("co2", f"La luz que compra a la red emitiría unas {ui.numero(f['co2_t_anio'], 0)} "
+                                           "t de CO₂ al año (con la media de CO₂ por MWh de la red española)."))
+    espacio = fila.get("espacio_mas_cercano")
+    if isinstance(espacio, str):
+        riesgo = f"Riesgo ambiental {escape(f['riesgo_ambiental'])}. " if f["riesgo_ambiental"] else ""
+        lineas.append(ui.dato_lista("forest", f"{riesgo}Espacio protegido más cercano: {escape(espacio)}, a "
+                                              f"{ui.numero(fila['dist_min_km'])} km.",
+                                    {"bajo": True, "alto": False}.get(f["riesgo_ambiental"])))
+    ui.html(ui.seccion("Entorno") + ui.que_mide("Lo limpia que es su luz y si hay naturaleza protegida cerca.")
+            + "".join(lineas) + ui.lectura(texto["entorno"]))
+
+    # ¿Cómo crecerá la demanda de luz de la comunidad?
+    if demanda is not None:
+        ultimo = demanda.iloc[-1]
+        cuota = f["energia_cpd_mwh"] / 1000 / ultimo["gwh"] * 100
+        comprobados = demanda.loc[demanda["comprobado"], "anio"]
+        hasta = f" Solo hasta {comprobados.max()} se ha comprobado con datos reales; lo demás es una extrapolación." \
+            if len(comprobados) else " Ningún año se ha comprobado con datos reales."
+        ui.html(ui.seccion(f"Demanda de luz en {fila['ccaa']}")
+                + ui.que_mide("Cuánta luz gastará toda la comunidad cada año, según el modelo de previsiones.")
+                + ui.grafica_anual(demanda["anio"].tolist(), demanda["gwh"].tolist(), demanda["comprobado"].tolist(), "GWh")
+                + f"<div class='aviso'>El CPD sería el {ui.numero(cuota)} % de la demanda de la comunidad en "
+                  f"{ultimo['anio']}.{hasta}</div>" + ui.lectura(texto["demanda"]))
+    ui.html("<div class='aviso' style='margin-top:10px'>Todavía sin datos: cómo están los embalses de su cuenca "
+            "(falta saber a qué cuenca pertenece cada municipio).</div>")
 
 
 def _otros_sitios(proyecto, codigo, elegido, estilo):
