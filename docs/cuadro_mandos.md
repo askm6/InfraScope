@@ -177,9 +177,37 @@ bombilla que explica **qué significa** el dato en lenguaje llano (`modelos_real
 el peso sobre el municipio se usan unos umbrales orientativos (`PESO_POCO` = 10 % y `PESO_MUCHO` = 50 %):
 son un **supuesto** para leer la cifra, no salen de ninguna norma.
 
-Lo que todavía no sale: los **embalses de la cuenca** del municipio (no hay ninguna tabla que diga a
-qué cuenca hidrográfica pertenece cada municipio) y, mientras falten las hipótesis de `finanzas`, la rentabilidad. Si falta un archivo del lago,
+Lo que todavía no sale, mientras falten las hipótesis de `finanzas`, es la rentabilidad. Si falta un archivo del lago,
 su bloque dice «sin datos» en vez de inventarse la cifra.
+
+#### Embalses de su cuenca (#93)
+
+Sección plegable (cerrada al abrir la ficha) con el llenado de los embalses de la cuenca hidrográfica del
+municipio: % de llenado, hm³ de reserva sobre hm³ de capacidad, fecha del dato y comparación con la media de
+esa misma semana en los años anteriores (`modelos_reales.embalses_de_cuenca`). Sin cuenca o sin datos de
+embalses dice «Sin datos de embalses para este municipio» y no se inventa ninguna cifra.
+
+- **Qué cuenca tiene cada municipio**: `src/cuencas_municipios.py` cruza los contornos de
+  `data/gold/cuadro_mandos/municipios_geometria.parquet` con la capa oficial «Demarcaciones hidrográficas»
+  (ámbito terrestre) y asigna a cada municipio la demarcación con la que **más área comparte** (ambos
+  reproyectados a EPSG:25830). Salida: `data/processed/cuencas_municipios.csv` (`codigo_ine`, `cod_demarcacion`,
+  `demarcacion`, `cuenca`, `porcentaje_solape`). Se genera con `python -m src.cuencas_municipios`.
+- **Fuente**: © Ministerio para la Transición Ecológica y el Reto Demográfico, licencia CC BY 4.0. La descarga
+  (https://gis.miteco.gob.es/descargas/app/DescargaFichero?f=demarcaciones_a_terrestres.zip) pide pasar un
+  captcha, así que hay que hacerla a mano y extraer el ZIP en `data/raw/agua/demarcaciones_hidrograficas/`
+  (`data/` no se sube a Git).
+- **Nombres**: la demarcación de la capa se enlaza con la cuenca de `cuencas_semanal.csv` con el diccionario
+  `CUENCA_DE_DEMARCACION` (por ejemplo `JUCAR` → «Júcar», `CUENCAS MEDITERRANEAS ANDALUZAS` → «Cuenca Mediterránea Andaluza»).
+- **Sin datos de embalses**: Canarias, Baleares, Ceuta y Melilla (157 municipios) quedan con la cuenca vacía.
+  La cuenca «Cuencas Internas del País Vasco» de los datos de embalses no se usa: la capa oficial no la trae como
+  demarcación y sus municipios caen en «Cantábrico Oriental».
+- **Lo habitual en esa semana**: `cuencas_semanal.csv` solo guarda las últimas semanas, así que la media de la misma
+  semana de años anteriores se calcula con la serie completa `data/raw/agua/embalses_semanal_2016_2026.csv`
+  (con las funciones de `src/agua.py`). Si falta, la comparación se omite.
+- **Límite**: el municipio se asigna a una sola demarcación aunque cruce una frontera entre cuencas
+  (`porcentaje_solape` dice qué parte de su superficie cae dentro).
+- Tests: `tests/test_cuencas_municipios.py` (datos sintéticos y casos conocidos: Madrid, Toledo e Illescas → Tajo,
+  Sevilla → Guadalquivir, Zaragoza → Ebro, Barcelona → Cuencas Internas de Cataluña; los reales se saltan si falta el CSV).
 
 ### Ranking
 

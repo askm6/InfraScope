@@ -212,6 +212,17 @@ CSS_FICHA = """<style>
   border-left: 2px solid var(--acento); background: var(--acento-suave); border-radius: 0 10px 10px 0;
   font-size: 0.76rem; line-height: 1.45; color: var(--texto); }
 .lectura .material-symbols-rounded { color: var(--acento); }
+.pista-marca { position: relative; }
+.pista-marca .marca { position: absolute; top: -3px; width: 2px; height: 10px; margin-left: -1px;
+  background: var(--texto); border-radius: 1px; }
+.cifras { display: flex; gap: 6px; margin-top: 10px; }
+.cifras > div { flex: 1; min-width: 0; border: 1px solid var(--borde); border-radius: 10px; padding: 6px 9px;
+  background: var(--campo); }
+.cifras span { display: block; font-size: 0.66rem; color: var(--suave); }
+.cifras b { font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.variacion { display: flex; align-items: center; gap: 4px; font-size: 0.76rem; color: var(--suave); margin-top: 4px; }
+.variacion.sube { color: var(--c-muy); } .variacion.baja { color: var(--nota-amarilla); }
+.aviso.fuente { margin-top: 8px; font-size: 0.68rem; }
 </style>"""
 
 
@@ -262,14 +273,11 @@ def _resultados_de_los_modelos(fila, proyecto):
 def _tu_cpd(fila, proyecto):
     """Lo que supondría el CPD del usuario en este municipio. Cada bloque responde, sin escribir la pregunta, a
     una del enunciado (impacto sobre la luz y el agua, capacidad de la red, agua, entorno, demanda futura y
-    coste) y acaba con una frase que explica qué significa el dato (modelos_reales.explicaciones)."""
+    coste); cifras y barras con etiquetas cortas, sin frases explicativas."""
     f = modelos_reales.ficha_del_municipio(fila, proyecto)
     demanda = modelos_reales.demanda_de_la_comunidad(fila.get("ccaa"))
-    texto = modelos_reales.explicaciones(f, fila, demanda)
     anual = f["coste_anual_meur"]
-    ui.html(CSS_FICHA + ui.plegable("Tu centro de datos aquí", ui.que_mide(f"Lo que costaría tener funcionando un CPD de {ui.numero(proyecto.potencia_mw)} MW "
-                          f"en {fila['municipio']} durante {proyecto.anios} años.")
-            + ui.rejilla([
+    ui.html(CSS_FICHA + ui.plegable("Tu centro de datos aquí", ui.rejilla([
                 ui.metrica(f"Energía y agua · {proyecto.anios} años", ui.numero(fila["coste_operativo_meur"]), "M€"),
                 ui.metrica("Al año", _sin_dato(anual, ui.numero(anual or 0, 2)), "M€"),
                 ui.metrica("Potencia", ui.numero(proyecto.potencia_mw), "MW"),
@@ -280,57 +288,76 @@ def _tu_cpd(fila, proyecto):
 
     # ¿Cuánto pesa sobre el municipio?
     luz = f["luz_pct"]
-    detalle_luz = (f"Gastaría {ui.numero(luz / 100)} veces la luz de todo {fila['municipio']}." if luz and luz >= 100
-                   else f"De la luz que consume hoy {fila['municipio']}.")
-    ui.html(ui.plegable("Cuánto pesa sobre el municipio", ui.que_mide("El consumo del CPD comparado con lo que gasta hoy todo el municipio.")
-            + ui.peso("Luz", luz, detalle_luz)
-            + ui.peso("Agua", f["agua_pct"], f"Del agua que se suministra hoy en {fila['municipio']}.")
-            + ui.lectura(texto["peso"])))
+    detalle_luz = f"{ui.numero(luz / 100)} veces la luz de todo el municipio" if luz and luz >= 100 else ""
+    ui.html(ui.plegable("Cuánto pesa sobre el municipio", ui.peso("Luz", luz, detalle_luz)
+                        + ui.peso("Agua", f["agua_pct"])))
 
     # ¿Aguantan la red eléctrica y el agua?
+    cifras_red = [("Pide", f"{ui.numero(f['mw_necesarios'])} MW")]
     if f["mw_libres"] is None:
-        red = f"Pide {ui.numero(f['mw_necesarios'])} MW a la red. No hay datos de nudos con capacidad cerca."
+        red = ui.dato_lista("bolt", "Sin datos de nudos con capacidad cerca")
     else:
-        red = (f"Pide <b>{ui.numero(f['mw_necesarios'])} MW</b> a la red (servidores × PUE). El nudo con capacidad "
-               f"más cercano, {escape(str(f['nudo']))}, tiene {ui.numero(f['mw_libres'], 0)} MW libres a "
-               f"{ui.numero(f['nudo_km'])} km.")
+        cifras_red += [("Libres en el nudo", f"{ui.numero(f['mw_libres'], 0)} MW"), ("A", f"{ui.numero(f['nudo_km'])} km")]
+        red = (ui.dato_lista("bolt", f"Nudo más cercano: {escape(str(f['nudo']))}", f["cabe_en_la_red"])
+               + "<div class='aviso'>Capacidad publicada por REE; no garantiza el permiso de conexión.</div>")
     perdidas = fila.get("pct_perdidas_reales")
-    agua = (f"Agua a {_sin_dato(fila.get('coste_unitario_eur_m3'), ui.numero(fila.get('coste_unitario_eur_m3') or 0, 2) + ' €/m³')}"
-            + ("" if perdidas is None or pd.isna(perdidas) else f"; la red pierde el {ui.numero(perdidas, 0)} %")
-            + f". El CPD gastaría {ui.numero(f['agua_cpd_m3'], 0)} m³ al año para refrigerarse.")
-    ui.html(ui.plegable("Red eléctrica y agua", ui.que_mide("Si la subestación más cercana puede darle la luz que necesita y cómo está el agua.")
-            + ui.dato_lista("bolt", red, f["cabe_en_la_red"]) + ui.lectura(texto["red"])
-            + ui.dato_lista("water_drop", agua)))
+    coste_agua = fila.get("coste_unitario_eur_m3")
+    cifras_agua = [("Agua", _sin_dato(coste_agua, ui.numero(coste_agua or 0, 2) + " €/m³")),
+                   ("Pérdidas de la red", "sin datos" if perdidas is None or pd.isna(perdidas) else f"{ui.numero(perdidas, 0)} %"),
+                   ("El CPD gasta", f"{ui.numero(f['agua_cpd_m3'], 0)} m³/año")]
+    ui.html(ui.plegable("Red eléctrica y agua", ui.cifras(cifras_red) + red + ui.cifras(cifras_agua)))
 
     # Entorno: renovables, CO2 y espacios protegidos
     renovable = fila.get("renovable_pct")
-    lineas = [ui.dato_lista("solar_power", _sin_dato(renovable, f"La luz de {escape(str(fila['ccaa']))} es renovable al "
-                                                     f"{ui.numero(renovable or 0)} %."))]
+    lineas = [ui.dato_lista("solar_power", _sin_dato(renovable, f"<b>{ui.numero(renovable or 0)} %</b> renovable "
+                                                     f"· {escape(str(fila['ccaa']))}"))]
     if f["co2_t_anio"] is not None:
-        lineas.append(ui.dato_lista("co2", f"La luz que compra a la red emitiría unas {ui.numero(f['co2_t_anio'], 0)} "
-                                           "t de CO₂ al año (con la media de CO₂ por MWh de la red española)."))
+        lineas.append(ui.dato_lista("co2", f"<b>{ui.numero(f['co2_t_anio'], 0)} t CO₂/año</b> con la media de la red"))
     espacio = fila.get("espacio_mas_cercano")
     if isinstance(espacio, str):
-        riesgo = f"Riesgo ambiental {escape(f['riesgo_ambiental'])}. " if f["riesgo_ambiental"] else ""
-        lineas.append(ui.dato_lista("forest", f"{riesgo}Espacio protegido más cercano: {escape(espacio)}, a "
-                                              f"{ui.numero(fila['dist_min_km'])} km.",
+        riesgo = f"Riesgo ambiental: <b>{escape(f['riesgo_ambiental'])}</b> · " if f["riesgo_ambiental"] else ""
+        lineas.append(ui.dato_lista("forest", f"{riesgo}Espacio protegido: <b>{ui.numero(fila['dist_min_km'])} km</b> "
+                                              f"({escape(espacio)})",
                                     {"bajo": True, "alto": False}.get(f["riesgo_ambiental"])))
-    ui.html(ui.plegable("Entorno", ui.que_mide("Lo limpia que es su luz y si hay naturaleza protegida cerca.")
-                        + "".join(lineas)))
+    ui.html(ui.plegable("Entorno", "".join(lineas)))
 
     # ¿Cómo crecerá la demanda de luz de la comunidad?
     if demanda is not None:
         ultimo = demanda.iloc[-1]
         cuota = f["energia_cpd_mwh"] / 1000 / ultimo["gwh"] * 100
         comprobados = demanda.loc[demanda["comprobado"], "anio"]
-        hasta = f" Solo hasta {comprobados.max()} se ha comprobado con datos reales; lo demás es una extrapolación." \
-            if len(comprobados) else " Ningún año se ha comprobado con datos reales."
-        ui.html(ui.plegable(f"Demanda de luz en {fila['ccaa']}", ui.que_mide("Cuánta luz gastará toda la comunidad cada año, según el modelo de previsiones.")
-                + ui.grafica_anual(demanda["anio"].tolist(), demanda["gwh"].tolist(), demanda["comprobado"].tolist(), "GWh")
-                + f"<div class='aviso'>El CPD sería el {ui.numero(cuota)} % de la demanda de la comunidad en "
-                  f"{ultimo['anio']}.{hasta}</div>"))
-    ui.html("<div class='aviso' style='margin-top:10px'>Todavía sin datos: cómo están los embalses de su cuenca "
-            "(falta saber a qué cuenca pertenece cada municipio).</div>")
+        hasta = f"Real hasta {comprobados.max()}; después, extrapolación." if len(comprobados)             else "Ningún año comprobado con datos reales (extrapolación)."
+        ui.html(ui.plegable(f"Demanda de luz en {fila['ccaa']}",
+                ui.grafica_anual(demanda["anio"].tolist(), demanda["gwh"].tolist(), demanda["comprobado"].tolist(), "GWh")
+                + f"<div class='aviso'>El CPD sería el {ui.numero(cuota)} % de la demanda en {ultimo['anio']}. "
+                  f"{hasta}</div>"))
+    ui.html(ui.plegable("Embalses de su cuenca", _embalses_cuenca(f["embalses"]), abierto=False))
+
+
+def _embalses_cuenca(embalses):
+    """Contenido de «Embalses de su cuenca»: barra de llenado de la cuenca (con una marca en lo habitual de esa
+    semana), tres cifras y la diferencia con lo habitual. Sin datos (sin cuenca o cuenca sin embalses), lo dice."""
+    if embalses is None:
+        return "<div class='aviso'>Sin datos de embalses para este municipio</div>"
+    fecha = pd.to_datetime(embalses["fecha"]).strftime("%d/%m/%Y") if embalses["fecha"] else "desconocida"
+    llenado, habitual = embalses["llenado_pct"], embalses["habitual_pct"]
+    hm3 = lambda v: "—" if v is None else f"{ui.numero(v, 0)} hm³"
+    if habitual is None:
+        barra = ui.peso(f"Cuenca {embalses['cuenca']}", llenado)
+        delta = ui.variacion("Sin años anteriores para comparar")
+    else:
+        dif = llenado - habitual
+        barra = ui.peso(f"Cuenca {embalses['cuenca']}", llenado, marca=habitual,
+                        texto_marca=f"Llenado habitual de esta semana: {ui.numero(habitual)} %")
+        signo = "+" if dif >= 0 else "−"
+        delta = ui.variacion(f"{signo}{ui.numero(abs(dif))} pts vs. lo habitual ({ui.numero(habitual)} %)",
+                             None if abs(dif) < 0.5 else dif > 0)
+    cifras = ui.cifras([("Reserva", hm3(embalses["reserva_hm3"])), ("Capacidad", hm3(embalses["capacidad_hm3"])),
+                        ("Fecha", fecha)])
+    fuente = ("<div class='aviso fuente' title='Datos semanales de embalses y demarcaciones hidrográficas © Ministerio "
+              "para la Transición Ecológica y el Reto Demográfico (CC BY 4.0). El municipio se asigna a la "
+              "demarcación con la que más se solapa.'>Fuente: MITECO · CC BY 4.0</div>")
+    return barra + delta + cifras + fuente
 
 
 def _otros_sitios(proyecto, codigo, elegido, estilo):

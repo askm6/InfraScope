@@ -110,16 +110,35 @@ def rejilla(piezas):
     return "<div class='metricas'>" + "".join(piezas) + "</div>"
 
 
-def peso(etiqueta, porcentaje, detalle):
+def peso(etiqueta, porcentaje, detalle="", marca=None, texto_marca=""):
     """Barra de cuánto pesa el CPD sobre el municipio (luz o agua). Por encima del 100 % la barra se llena
-    y se pinta de aviso: el CPD gastaría más que todo el municipio."""
+    y se pinta de aviso: el CPD gastaría más que todo el municipio. `detalle` es opcional (línea pequeña
+    bajo la barra). `marca` (0-100) dibuja una rayita en la barra, p. ej. el valor habitual."""
     if porcentaje is None:
         return (f"<div class='peso'><div class='nombre'>{escape(etiqueta)}<b>sin datos</b></div>"
                 f"<div class='pista'><div style='width:0%'></div></div></div>")
     clase = " alto" if porcentaje >= 100 else ""
+    rayita = ("" if marca is None else
+              f"<i class='marca' style='left:{min(max(marca, 0), 100):.1f}%' title='{escape(texto_marca)}'></i>")
+    pie = f"<div class='aviso'>{escape(detalle)}</div>" if detalle else ""
     return (f"<div class='peso{clase}'><div class='nombre'>{escape(etiqueta)}<b>{numero(porcentaje)} %</b></div>"
-            f"<div class='pista'><div style='width:{min(porcentaje, 100):.0f}%'></div></div>"
-            f"<div class='aviso'>{escape(detalle)}</div></div>")
+            f"<div class='pista-marca'><div class='pista'><div style='width:{min(porcentaje, 100):.0f}%'></div></div>"
+            f"{rayita}</div>{pie}</div>")
+
+
+def cifras(pares):
+    """Fila compacta de cifras pequeñas: lista de (etiqueta, valor) con la etiqueta corta encima."""
+    return ("<div class='cifras'>" + "".join(f"<div><span>{escape(e)}</span><b>{v}</b></div>" for e, v in pares)
+            + "</div>")
+
+
+def variacion(texto, positiva=None):
+    """Etiqueta corta con flecha: verde con flecha arriba si `positiva`, ámbar con flecha abajo si no, neutra
+    (sin flecha) si es None."""
+    if positiva is None:
+        return f"<div class='variacion'>{escape(texto)}</div>"
+    clase, flecha = ("sube", "arrow_upward") if positiva else ("baja", "arrow_downward")
+    return f"<div class='variacion {clase}'>{icono(flecha, 14)}{escape(texto)}</div>"
 
 
 def dato_lista(icono_nombre, texto_html, marca=None):
