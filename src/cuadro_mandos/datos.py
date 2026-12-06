@@ -68,8 +68,10 @@ def provincias(proyecto):
     el de mejor nota con suelo industrial (modelos_reales.ranking_provincias)."""
     tabla = municipios(proyecto)
     ranking = modelos_reales.ranking_provincias(tabla)
-    costes = tabla.set_index("codigo_ine")["coste_operativo_meur"]
-    return ranking.assign(coste_operativo_meur=ranking["codigo_ine_recomendado"].map(costes))
+    # Coste y, en modo Real con el simulador económico conectado, VAN, TIR y recuperación del recomendado
+    columnas = ["coste_operativo_meur", *[x for x in modelos_reales.COLUMNAS_ECONOMIA if x in tabla]]
+    del_recomendado = tabla.set_index("codigo_ine")[columnas].reindex(ranking["codigo_ine_recomendado"])
+    return ranking.assign(**{x: del_recomendado[x].to_numpy() for x in columnas})
 
 
 # En el mapa de España, Canarias va en un recuadro abajo a la derecha, en el mar al sur de Baleares

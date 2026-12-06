@@ -38,8 +38,13 @@ def _config():
 _CFG = _config()
 PESOS_PROYECTO = _CFG["pesos_score"]
 CPD_REFERENCIA = _CFG["cpd_referencia"]
-# Coste de construir 1 MW de potencia TI según el CPD de referencia (450 M€ / 30 MW = 15 M€/MW)
-MEUR_POR_MW = CPD_REFERENCIA["inversion_inicial_meur"] / CPD_REFERENCIA["potencia_ti_mw"]
+# Coste de construir y equipar 1 MW de potencia TI de un CPD de alquiler (colocation), sin los servidores, que
+# los pone el cliente. SUPUESTO: unos 9 M€/MW a partir de KPMG (2026), «Benchmarking capex and opex in the
+# global data centre market»: construcción 6,7 M$/MW + equipos 3,5 M$/MW en España (≈ 8,8 M€/MW).
+# No se usan los 15 M€/MW del CPD de referencia (450 M€ / 30 MW) porque incluyen los servidores, y los
+# ingresos del simulador económico son solo el alquiler de la potencia (€/kW y mes): mezclar los dos daba
+# un VAN negativo en toda España. Está dentro de rango_inversion_meur_mw de config.yaml.
+MEUR_POR_MW = 9.0
 
 
 # ---------------- Enums ----------------

@@ -91,11 +91,11 @@ def test_ranking_de_provincias_con_la_regla_del_modelo():
 # ---------------- Consumos desde el simulador ----------------
 
 def test_consumos_salen_del_simulador():
-    """CPD de referencia: 450 M€ -> 30 MW, utilización 0,7 y refrigeración evaporativa (PUE 1,35, WUE 1,2):
-    248.346 MWh y 220.752 m³ al año (docs/evidencias/P12.md). Precios de prueba: 100 €/MWh y 2 €/m³."""
+    """30 MW (270 M€ ÷ 9 M€/MW), utilización 0,7 y refrigeración evaporativa (PUE 1,35, WUE 1,2), como el CPD de
+    referencia: 248.346 MWh y 220.752 m³ al año (docs/evidencias/P12.md). Precios de prueba: 100 €/MWh y 2 €/m³."""
     municipios = pd.DataFrame({"precio_medio_eur_mwh": [100.0], "coste_unitario_eur_m3": [2.0]})
 
-    tabla = modelos_reales.consumos(municipios, proyecto())
+    tabla = modelos_reales.consumos(municipios, proyecto(inversion=270))
 
     fila = tabla.iloc[0]
     assert fila["potencia_mw"] == pytest.approx(30)
@@ -106,10 +106,99 @@ def test_consumos_salen_del_simulador():
     assert list(tabla.columns) == list(modelos_reales.COLUMNAS_CONSUMOS)
 
 
-def test_indice_y_consumos_estan_conectados():
+def test_indice_consumos_y_clasificador_estan_conectados():
     assert modelos_reales.conectado(modelos_reales.INDICE)
     assert modelos_reales.conectado(modelos_reales.CONSUMOS)
-    assert not modelos_reales.conectado(modelos_reales.SIMULADOR)       # faltan las hipótesis de finanzas
+    assert modelos_reales.conectado(modelos_reales.CLASIFICADOR)
+
+
+def test_el_simulador_economico_solo_cuenta_como_conectado_con_todas_las_hipotesis(monkeypatch):
+    monkeypatch.setattr(modelos_reales, "_finanzas", lambda: finanzas_de_prueba(tasa_descuento=None))
+    assert not modelos_reales.conectado(modelos_reales.SIMULADOR)
+    monkeypatch.setattr(modelos_reales, "_finanzas", finanzas_de_prueba)
+    assert modelos_reales.conectado(modelos_reales.SIMULADOR)
+
+
+# ---------------- Clasificador: similitud con CPD reales ----------------
+
+def test_la_similitud_es_el_percentil_del_parecido_con_los_cpd(monkeypatch):
+    """parecido_cpd = 1 + 9 × percentil, así que la similitud (0-1) es (parecido − 1) / 9."""
+    parecido = pd.Series([1.0, 5.5, 10.0], index=["28079", "08019", "41091"])
+    monkeypatch.setattr(modelos_reales, "_parecido_cpd", lambda: parecido)
+    municipios = pd.DataFrame({"codigo_ine": ["41091", "28079", "08019", "99999"]}, index=[10, 11, 12, 13])
+
+    similitud = modelos_reales.probabilidad_cpd(municipios)
+
+    assert similitud.index.tolist() == [10, 11, 12, 13]                 # mismo índice que la tabla
+    assert similitud.iloc[:3].tolist() == pytest.approx([1.0, 0.0, 0.5])
+    assert pd.isna(similitud.iloc[3])                                   # sin dato: no se inventa
+
+
+# ---------------- Simulador económico: VAN, TIR y recuperación ----------------
+
+def finanzas_de_prueba(**cambios):
+    """Hipótesis financieras de PRUEBA (no son las de config.yaml ni tienen fuente): solo para los tests."""
+    from src.simulador import HipotesisFinancieras
+    valores = dict(horizonte_anios=10, tasa_descuento=0.07, precio_electricidad_eur_mwh=80.0, precio_agua_eur_m3=2.0,
+                   coste_persona_eur_anio=50_000.0, mantenimiento_pct_inversion=2.0, ocupacion=0.8,
+                   precio_alquiler_eur_kw_mes=150.0)
+    valores.update(cambios)
+    return HipotesisFinancieras(**valores)
+
+
+def test_economia_da_lo_mismo_que_el_simulador_con_los_precios_del_municipio_mas_el_valor_residual(monkeypatch):
+    from dataclasses import replace
+
+    from src.simulador import calcular_balance, cargar_hipotesis, evaluar_inversion, tir
+    monkeypatch.setattr(modelos_reales, "_finanzas", finanzas_de_prueba)
+    municipios = pd.DataFrame({"precio_medio_eur_mwh": [100.0, None], "coste_unitario_eur_m3": [3.0, None]})
+
+    tabla = modelos_reales.economia(municipios, proyecto())
+
+    cpd = modelos_reales.cpd_del_proyecto(proyecto())
+    balance = calcular_balance(cpd, cargar_hipotesis(c.CONFIG))
+    con_precio = evaluar_inversion(cpd, balance, replace(finanzas_de_prueba(), precio_electricidad_eur_mwh=100.0,
+                                                         precio_agua_eur_m3=3.0))
+    sin_precio = evaluar_inversion(cpd, balance, finanzas_de_prueba())       # usa los precios de config
+    assert list(tabla.columns) == list(modelos_reales.COLUMNAS_ECONOMIA)
+    for fila, resultado in zip(tabla.itertuples(), (con_precio, sin_precio)):
+        # Valor residual: los 10 años de vida útil que quedan (20 − 10), descontados al 7 % al año 10
+        flujo = resultado.flujos_eur[-1]
+        residual = sum(flujo / 1.07 ** t for t in range(1, 11)) if flujo > 0 else 0.0
+        assert fila.van_meur == pytest.approx((resultado.van_eur + residual / 1.07 ** 10) / 1e6, abs=0.01)
+        valor_tir, _ = tir((*resultado.flujos_eur[:-1], flujo + residual))
+        if valor_tir is None:
+            assert pd.isna(fila.tir_pct)
+        else:
+            assert fila.tir_pct == pytest.approx(valor_tir * 100, abs=0.1)
+        if resultado.payback_anios is None:                        # la recuperación, sin valor residual
+            assert pd.isna(fila.anios_recuperacion)
+        else:
+            assert fila.anios_recuperacion == pytest.approx(resultado.payback_anios, abs=0.1)
+
+
+def test_el_valor_residual_es_el_valor_actual_de_los_anios_que_quedan():
+    assert modelos_reales.valor_residual(100.0, 2, 0.0) == pytest.approx(200.0)
+    assert modelos_reales.valor_residual(110.0, 1, 0.10) == pytest.approx(100.0)
+    assert modelos_reales.valor_residual(-50.0, 5, 0.04) == 0.0             # con pérdidas no se suma (art. 18.2)
+    assert modelos_reales.valor_residual(100.0, 0, 0.04) == 0.0             # sin vida útil restante
+
+
+def test_economia_sin_hipotesis_avisa_en_vez_de_inventar(monkeypatch):
+    monkeypatch.setattr(modelos_reales, "_finanzas", lambda: finanzas_de_prueba(ocupacion=None))
+    municipios = pd.DataFrame({"precio_medio_eur_mwh": [100.0], "coste_unitario_eur_m3": [3.0]})
+
+    with pytest.raises(modelos_reales.ModeloNoConectado, match="ocupacion"):
+        modelos_reales.economia(municipios, proyecto())
+
+
+def test_economia_mas_alla_de_la_vida_util_queda_vacia(monkeypatch):
+    monkeypatch.setattr(modelos_reales, "_finanzas", finanzas_de_prueba)
+    municipios = pd.DataFrame({"precio_medio_eur_mwh": [100.0], "coste_unitario_eur_m3": [3.0]})
+
+    tabla = modelos_reales.economia(municipios, proyecto(anios=30))       # vida útil del CPD: 20 años
+
+    assert tabla.isna().all().all()
 
 
 # ---------------- Ficha: las preguntas del enunciado ----------------
