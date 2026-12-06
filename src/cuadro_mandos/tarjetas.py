@@ -4,6 +4,7 @@
   mejores provincias (con medallas), todo con entrada animada.
 - Provincia elegida: botón para volver, la tarjeta de detalle a la derecha y la leyenda abajo a la izquierda.
 """
+import re
 from html import escape
 
 import pandas as pd
@@ -14,10 +15,21 @@ from src.cuadro_mandos import datos
 from src.cuadro_mandos import estado
 from src.cuadro_mandos import modelos_reales
 from src.cuadro_mandos.datos import c
-from src.cuadro_mandos.estilo import TRAMOS_CLASE, UMBRAL_MUY, UMBRAL_RESERVAS
+from src.cuadro_mandos.estilo import Estilo, TRAMOS_CLASE, UMBRAL_MUY, UMBRAL_RESERVAS
 
 TOP_ESPANA, TOP_PROVINCIA = 10, 3
 CLASES = (("Muy recomendable", "7 a 10"), ("Con reservas", "5 a 7"), ("Poco recomendable", "menos de 5"))
+COLOR_NOTA = {"VERDE": ("nota-verde", "Muy recomendable"),
+              "NARANJA": ("nota-amarilla", "Con reservas"),
+              "ROJO": ("nota-roja", "Poco recomendable")}
+
+
+def _color_categoria(clase, estilo):
+    oscuro = estilo is Estilo.OSCURO
+    return {"nota-verde": "#62d18b" if oscuro else "#187a3d",
+            "nota-amarilla": "#f2cd62" if oscuro else "#8a6500",
+            "nota-roja": "#ff7777" if oscuro else "#c62828",
+            "nota-protegido": "#9ba5b9" if oscuro else "#64748b"}[clase]
 
 
 # ---------------- España: titular + mejores provincias + leyenda ----------------
@@ -78,10 +90,6 @@ def _como_leer(ranking, estilo):
 
 # ---------------- Modo Real sin los modelos ----------------
 
-def _volver_a_vista_previa():
-    st.session_state[datos.CLAVE_FUENTE] = datos.Fuente.PREVIA
-
-
 def _fila_modelo(modelo):
     """Un modelo: qué da, si hace falta para el mapa y si está conectado (en la app no se enseñan issues)."""
     conectado = modelos_reales.conectado(modelo)
@@ -100,8 +108,6 @@ def modelos_pendientes(pendientes):
                 "<div class='titular'>Aquí saldrán las notas <em>de los modelos</em></div>"
                 f"<p class='resumen'>Para el mapa falta conectar {faltan}. En cuanto estén, el mapa, las tarjetas y el "
                 "ranking saldrán con sus datos, sin cambiar nada más.</p>")
-        st.button("Ver la vista previa", icon=":material/visibility:", key="ver_vista_previa", type="primary",
-                  on_click=_volver_a_vista_previa, use_container_width=True)
         ui.html("<div class='lista-cabeza'><span class='cejilla'>Los modelos</span><span class='aviso'>estado</span></div>"
                 "<div class='modelos'>" + "".join(_fila_modelo(m) for m in modelos_reales.MODELOS) + "</div>")
 
@@ -150,7 +156,8 @@ def detalle(proyecto, ranking, estilo):
         avisos = [fila["motivo_descarte"]] if not fila["apto"] else []
         for aviso in avisos + c.dimensiones_sin_datos(fila) + c.datos_estimados(fila):
             ui.html(ui.nota_aviso(aviso))
-        ui.html(ui.seccion("Por qué saca esta nota") + ui.barras_dimensiones(fila, modelos_reales.pesos_de_la_nota(proyecto.pesos_dict), estilo))
+        ui.html(ui.plegable("Por qué saca esta nota",
+                            ui.barras_dimensiones(fila, modelos_reales.pesos_de_la_nota(proyecto.pesos_dict), estilo)))
         _tu_cpd(fila, proyecto)
         _otros_sitios(proyecto, codigo, elegido, estilo)
 
@@ -212,9 +219,7 @@ def _sin_dato(valor, texto):
     return "sin datos" if valor is None or pd.isna(valor) else texto
 
 
-AVISO_ECONOMIA = ("VAN, TIR y recuperación: simulador económico con las hipótesis de config.yaml (sección "
-                  "finanzas), a precios constantes. El VAN y la TIR cuentan lo que vale el CPD al final (los años "
-                  "de vida útil que le quedan); la recuperación, no.")
+AVISO_ECONOMIA = "Simulador económico con las hipótesis de config.yaml, a precios constantes."
 
 
 def _valor_modelo(modelo, fila, proyecto):
@@ -230,18 +235,12 @@ def _valor_modelo(modelo, fila, proyecto):
 
 
 def _lecturas_de_los_modelos(fila, proyecto):
-    """Qué significan, en lenguaje llano, el VAN y la similitud con los CPD reales (si ya están)."""
+    """Qué significa, en lenguaje llano, el VAN (si ya está)."""
     textos = []
     van = fila.get("van_meur")
     if van is not None and pd.notna(van):
-        textos.append(f"VAN {'positivo' if van >= 0 else 'negativo'}: en {proyecto.anios} años el CPD "
-                      f"{'gana más' if van >= 0 else 'gana menos'} de lo que pide la tasa de descuento. Lo que "
-                      "importa es el signo: por encima de 0, la inversión compensa.")
-    parecido = fila.get("probabilidad_cpd")
-    if parecido is not None and pd.notna(parecido):
-        textos.append(f"Similitud: {fila['municipio']} se parece a los municipios que ya tienen CPD más que el "
-                      f"{ui.numero(parecido * 100, 0)} % de los municipios (regresión logística con los CPD "
-                      "registrados). Solo compara con dónde están hoy; no dice si el CPD será rentable.")
+        textos.append("VAN positivo: la inversión compensa." if van >= 0
+                      else f"VAN negativo: en {proyecto.anios} años la inversión no compensa.")
     return "".join(ui.lectura(t) for t in textos)
 
 
@@ -268,8 +267,7 @@ def _tu_cpd(fila, proyecto):
     demanda = modelos_reales.demanda_de_la_comunidad(fila.get("ccaa"))
     texto = modelos_reales.explicaciones(f, fila, demanda)
     anual = f["coste_anual_meur"]
-    ui.html(CSS_FICHA + ui.seccion("Tu centro de datos aquí")
-            + ui.que_mide(f"Lo que costaría tener funcionando un CPD de {ui.numero(proyecto.potencia_mw)} MW "
+    ui.html(CSS_FICHA + ui.plegable("Tu centro de datos aquí", ui.que_mide(f"Lo que costaría tener funcionando un CPD de {ui.numero(proyecto.potencia_mw)} MW "
                           f"en {fila['municipio']} durante {proyecto.anios} años.")
             + ui.rejilla([
                 ui.metrica(f"Energía y agua · {proyecto.anios} años", ui.numero(fila["coste_operativo_meur"]), "M€"),
@@ -278,18 +276,16 @@ def _tu_cpd(fila, proyecto):
                 ui.metrica("Empleo directo · estimado", ui.numero(f["empleo_directo"], 0), "personas"),
                 ui.metrica("Agua para refrigerar", ui.numero(f["agua_cpd_m3"], 0), "m³/año"),
                 ui.metrica("Agua al día", ui.numero(f["agua_cpd_m3_dia"], 0), "m³/día")])
-            + ui.lectura(texto["coste"]) + ui.lectura(texto["refrigeracion"])
-            + _resultados_de_los_modelos(fila, proyecto))
+            + _resultados_de_los_modelos(fila, proyecto)))
 
     # ¿Cuánto pesa sobre el municipio?
     luz = f["luz_pct"]
     detalle_luz = (f"Gastaría {ui.numero(luz / 100)} veces la luz de todo {fila['municipio']}." if luz and luz >= 100
                    else f"De la luz que consume hoy {fila['municipio']}.")
-    ui.html(ui.seccion("Cuánto pesa sobre el municipio")
-            + ui.que_mide("El consumo del CPD comparado con lo que gasta hoy todo el municipio.")
+    ui.html(ui.plegable("Cuánto pesa sobre el municipio", ui.que_mide("El consumo del CPD comparado con lo que gasta hoy todo el municipio.")
             + ui.peso("Luz", luz, detalle_luz)
             + ui.peso("Agua", f["agua_pct"], f"Del agua que se suministra hoy en {fila['municipio']}.")
-            + ui.lectura(texto["peso"]))
+            + ui.lectura(texto["peso"])))
 
     # ¿Aguantan la red eléctrica y el agua?
     if f["mw_libres"] is None:
@@ -302,10 +298,9 @@ def _tu_cpd(fila, proyecto):
     agua = (f"Agua a {_sin_dato(fila.get('coste_unitario_eur_m3'), ui.numero(fila.get('coste_unitario_eur_m3') or 0, 2) + ' €/m³')}"
             + ("" if perdidas is None or pd.isna(perdidas) else f"; la red pierde el {ui.numero(perdidas, 0)} %")
             + f". El CPD gastaría {ui.numero(f['agua_cpd_m3'], 0)} m³ al año para refrigerarse.")
-    ui.html(ui.seccion("Red eléctrica y agua")
-            + ui.que_mide("Si la subestación más cercana puede darle la luz que necesita y cómo está el agua.")
+    ui.html(ui.plegable("Red eléctrica y agua", ui.que_mide("Si la subestación más cercana puede darle la luz que necesita y cómo está el agua.")
             + ui.dato_lista("bolt", red, f["cabe_en_la_red"]) + ui.lectura(texto["red"])
-            + ui.dato_lista("water_drop", agua) + ui.lectura(texto["agua"]))
+            + ui.dato_lista("water_drop", agua)))
 
     # Entorno: renovables, CO2 y espacios protegidos
     renovable = fila.get("renovable_pct")
@@ -320,8 +315,8 @@ def _tu_cpd(fila, proyecto):
         lineas.append(ui.dato_lista("forest", f"{riesgo}Espacio protegido más cercano: {escape(espacio)}, a "
                                               f"{ui.numero(fila['dist_min_km'])} km.",
                                     {"bajo": True, "alto": False}.get(f["riesgo_ambiental"])))
-    ui.html(ui.seccion("Entorno") + ui.que_mide("Lo limpia que es su luz y si hay naturaleza protegida cerca.")
-            + "".join(lineas) + ui.lectura(texto["entorno"]))
+    ui.html(ui.plegable("Entorno", ui.que_mide("Lo limpia que es su luz y si hay naturaleza protegida cerca.")
+                        + "".join(lineas)))
 
     # ¿Cómo crecerá la demanda de luz de la comunidad?
     if demanda is not None:
@@ -330,21 +325,41 @@ def _tu_cpd(fila, proyecto):
         comprobados = demanda.loc[demanda["comprobado"], "anio"]
         hasta = f" Solo hasta {comprobados.max()} se ha comprobado con datos reales; lo demás es una extrapolación." \
             if len(comprobados) else " Ningún año se ha comprobado con datos reales."
-        ui.html(ui.seccion(f"Demanda de luz en {fila['ccaa']}")
-                + ui.que_mide("Cuánta luz gastará toda la comunidad cada año, según el modelo de previsiones.")
+        ui.html(ui.plegable(f"Demanda de luz en {fila['ccaa']}", ui.que_mide("Cuánta luz gastará toda la comunidad cada año, según el modelo de previsiones.")
                 + ui.grafica_anual(demanda["anio"].tolist(), demanda["gwh"].tolist(), demanda["comprobado"].tolist(), "GWh")
                 + f"<div class='aviso'>El CPD sería el {ui.numero(cuota)} % de la demanda de la comunidad en "
-                  f"{ultimo['anio']}.{hasta}</div>" + ui.lectura(texto["demanda"]))
+                  f"{ultimo['anio']}.{hasta}</div>"))
     ui.html("<div class='aviso' style='margin-top:10px'>Todavía sin datos: cómo están los embalses de su cuenca "
             "(falta saber a qué cuenca pertenece cada municipio).</div>")
 
 
 def _otros_sitios(proyecto, codigo, elegido, estilo):
-    tabla = datos.municipios_de(proyecto, codigo)
-    ui.html(ui.seccion("Mejores sitios de la provincia"))
-    for i, (_, m) in enumerate(tabla[tabla["apto"]].head(TOP_PROVINCIA).iterrows()):
-        subtitulo = "Viendo ahora" if m["codigo_ine"] == elegido else f"Puesto {m['ranking']} de España"
-        ui.fila_pulsable(m["codigo_ine"], ui.fila(i + 1, m["municipio"], subtitulo, m["nota"], estilo),
+    tabla = datos.municipios_de(proyecto, codigo).sort_values(
+        ["apto", "nota", "codigo_ine"], ascending=[False, False, True])
+    ui.html(ui.seccion("Municipios de la provincia"))
+    busqueda = st.text_input("Buscar municipio", placeholder="Escribe un nombre", key=f"buscar_municipio_{codigo}")
+    encontrados = tabla
+    if busqueda.strip():
+        encontrados = tabla[tabla["municipio"].str.contains(re.escape(busqueda.strip()), case=False, na=False)]
+    st.caption(f"{len(encontrados)} de {len(tabla)} municipios")
+    if encontrados.empty:
+        st.caption("No hay municipios con ese nombre.")
+        return
+    for i, (_, m) in enumerate(encontrados.iterrows()):
+        if not m["apto"]:
+            clase, etiqueta = "nota-protegido", "No apto · protegido"
+        elif m["nota"] >= UMBRAL_MUY:
+            clase, etiqueta = COLOR_NOTA["VERDE"]
+        elif m["nota"] >= UMBRAL_RESERVAS:
+            clase, etiqueta = COLOR_NOTA["NARANJA"]
+        else:
+            clase, etiqueta = COLOR_NOTA["ROJO"]
+        subtitulo = f"Puesto {m['ranking']} de España"
+        if m["codigo_ine"] == elegido:
+            subtitulo = "Viendo ahora"
+        ui.fila_pulsable(m["codigo_ine"],
+                         ui.fila(i + 1, m["municipio"], subtitulo, m["nota"], estilo, clase_nota=clase,
+                                 etiqueta_nota=etiqueta, color_nota=_color_categoria(clase, estilo)),
                          f"Ver {m['municipio']}", estado.elegir_municipio, (m["codigo_ine"],))
 
 
@@ -355,7 +370,8 @@ def leyenda_provincia(municipios, estilo):
     """Arriba, junto a «España»: en una fila, los colores del mapa con cuántos municipios hay de cada uno
     y qué son los números y los puntos. En fila no tapa la provincia."""
     aptos = municipios[municipios["apto"]]
-    cuenta = [(aptos["nota"] >= 7).sum(), ((aptos["nota"] >= 5) & (aptos["nota"] < 7)).sum(), (aptos["nota"] < 5).sum(),
+    cuenta = [(aptos["nota"] >= 7).sum(), ((aptos["nota"] >= 5) & (aptos["nota"] < 7)).sum(),
+              (aptos["nota"] < 5).sum(),
               (~municipios["apto"]).sum()]
     muestras = [estilo.degradado_tramo(desde, hasta) for desde, hasta in TRAMOS_CLASE] + [estilo.rayado_css()]
     piezas = "".join(f"<span class='pieza'><i style='background:{muestra}'></i>{nombre}<b>{ui.numero(n, 0)}</b></span>"

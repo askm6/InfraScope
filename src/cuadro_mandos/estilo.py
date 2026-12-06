@@ -210,9 +210,12 @@ MARGEN, ALTO_BARRA, ANCHO_IZQ = 18, 52, 340
 
 def _variables(estilo):
     p = estilo.paleta
+    colores_nota = (("#62d18b", "#f2cd62", "#ff7777") if estilo is Estilo.OSCURO
+                    else ("#187a3d", "#8a6500", "#c62828"))
     return f"""
 :root {{ --fondo:{p.fondo}; --panel:{p.panel}; --panel-solido:{p.panel_solido}; --borde:{p.borde};
   --borde-fuerte:{p.borde_fuerte}; --texto:{p.texto}; --suave:{p.suave}; --tenue:{p.tenue}; --acento:{p.acento};
+  --nota-verde:{colores_nota[0]}; --nota-amarilla:{colores_nota[1]}; --nota-roja:{colores_nota[2]};
   --acento-suave:{p.acento_suave}; --campo:{p.campo}; --sombra:{p.sombra}; --filtro-pista:{p.filtro_pista};
   --velo:{p.velo}; --velo-medio:{p.velo_medio}; --fondo-mapa:{p.fondo_mapa}; --oro:rgb{tuple(p.torre_mejor)}; --c-muy:{estilo.hex_nota(8.5)}; --c-reservas:{estilo.hex_nota(6)}; --c-poco:{estilo.hex_nota(2.5)}; --c-descartado:rgb{tuple(p.descartado)}; --regla:{estilo.regla_clases()}; --rampa:{estilo.degradado_css()}; --rampa-diagonal:linear-gradient(135deg, {estilo.hex_nota(4.99)}, {estilo.hex_nota(6.99)}, {estilo.hex_nota(10)});
   --serif:'Instrument Serif', Georgia, serif; --m:{MARGEN}px; --barra:{ALTO_BARRA}px; --izq:{ANCHO_IZQ}px;
@@ -346,6 +349,11 @@ _PIEZAS = """
 .seccion .paso { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-size: 0.7rem;
   background: var(--acento-suave); color: var(--acento); font-weight: 700; letter-spacing: 0; }
 .seccion::after { content: ""; flex: 1; height: 1px; background: var(--borde); }
+.plegable > summary { list-style: none; cursor: pointer; user-select: none; }
+.plegable > summary::-webkit-details-marker { display: none; }
+.plegable > summary .material-symbols-rounded { order: 2; transition: transform 180ms ease; }
+.plegable > summary:hover { color: var(--texto); }
+.plegable:not([open]) > summary .material-symbols-rounded { transform: rotate(-90deg); }
 .valor-control { display: flex; justify-content: space-between; align-items: baseline; margin: 6px 0 -6px; font-size: 0.84rem; }
 .valor-control span { color: var(--suave); }
 .valor-control b { font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -389,9 +397,21 @@ _PIEZAS = """
 .fila .n { font-family: var(--serif); font-size: 1.45rem; line-height: 1; color: var(--tenue); font-variant-numeric: tabular-nums; }
 .fila .nombre { font-weight: 600; }
 .fila .sub { display: block; color: var(--tenue); font-size: 0.72rem; margin-top: 2px; font-weight: 400; }
+.estado-nota { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-estado) 55%, transparent);
+  background: color-mix(in srgb, var(--color-estado) 12%, transparent); color: var(--color-estado) !important;
+  font-size: 0.65rem; font-weight: 650; vertical-align: middle; }
+.estado-nota i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; }
 .fila .pista { height: 3px; border-radius: 3px; background: var(--borde); overflow: hidden; }
 .fila .pista div { height: 100%; border-radius: 3px; background: var(--acento); }
 .fila b { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.fila.nota-verde .pista div { background: var(--nota-verde) !important; }
+.fila.nota-amarilla .pista div { background: var(--nota-amarilla) !important; }
+.fila.nota-roja .pista div { background: var(--nota-roja) !important; }
+.fila.nota-verde .sub, .fila.nota-verde > b { color: var(--nota-verde); }
+.fila.nota-amarilla .sub, .fila.nota-amarilla > b { color: var(--nota-amarilla); }
+.fila.nota-roja .sub, .fila.nota-roja > b { color: var(--nota-roja); }
+.fila.nota-protegido .sub, .fila.nota-protegido > b { color: var(--tenue); }
 .fila b i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
 .lista { border-top: 1px solid var(--borde); }
 .lista-cabeza { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
@@ -964,6 +984,79 @@ button p span[role="img"] { vertical-align: middle; line-height: 1; }
 """
 
 
+_RESPONSIVE = """
+/* ================= Pantallas pequeñas y accesibilidad ================= */
+/* El mapa sigue siendo el fondo; los paneles pasan a ocupar el ancho disponible. */
+@media (max-width: 1050px) {
+  :root { --m: 12px; }
+  .st-key-top { width: 320px !important; }
+  .st-key-detalle { width: min(360px, calc(100vw - 24px)) !important; }
+  .st-key-leyenda_p { max-width: calc(100vw - var(--m) - var(--m) - 370px); }
+}
+@media (max-width: 720px) {
+  :root { --m: 8px; --barra: 48px; }
+  .st-key-barra { left: var(--m) !important; right: var(--m) !important; gap: 6px !important; }
+  .st-key-isla_marca { gap: 6px !important; padding: 0 6px !important; }
+  .st-key-isla_marca [data-testid="stImage"] { width: 28px !important; min-width: 28px; }
+  .st-key-isla_marca [data-testid="stImage"] img { width: 28px !important; height: 28px !important; object-fit: contain; }
+  .st-key-isla_marca .marca { padding-right: 8px; }
+  .marca b { font-size: 1.15rem !important; }
+  .marca small { display: none; }
+  .st-key-barra button[data-variant="segmented_control"] { padding: 0 8px !important; min-height: 32px !important; font-size: 0.72rem !important; }
+  .st-key-isla_ajustes { gap: 4px !important; padding: 0 4px !important; }
+  .st-key-barra [data-testid="stPopover"] button { padding: 0 10px !important; min-height: 34px !important; font-size: 0.72rem !important; }
+
+  /* Portada y ficha se convierten en paneles inferiores para dejar visible el mapa. */
+  .st-key-top { top: auto !important; bottom: var(--m) !important; left: var(--m) !important; right: var(--m) !important;
+    width: auto !important; max-height: 48vh; max-height: 48svh; padding: 14px 14px 8px !important; border-radius: 18px; }
+  .st-key-top .titular { font-size: clamp(1.7rem, 8vw, 2.2rem) !important; margin: 8px 0 10px; }
+  .st-key-top .ganador { padding: 10px 12px; }
+  .st-key-top .reparto { padding: 9px 0 7px; margin-bottom: 8px; }
+  .st-key-top .pista-uso { padding-top: 6px; }
+  .st-key-detalle { top: auto !important; bottom: var(--m) !important; left: var(--m) !important; right: var(--m) !important;
+    width: auto !important; max-height: 48vh; max-height: 48svh; padding: 16px !important; border-radius: 18px; }
+  .st-key-leyenda_p { top: calc(var(--arriba) + 6px) !important; left: var(--m) !important; right: var(--m) !important;
+    max-width: none !important; width: auto !important; overflow-x: auto; }
+  .st-key-ir_canarias { bottom: calc(48vh + 14px) !important; right: var(--m) !important; }
+  .st-key-vista_ranking { top: var(--arriba); left: var(--m); right: var(--m); bottom: var(--m); padding: 18px 14px !important;
+    overflow: auto; border-radius: 18px; }
+  .st-key-vista_ranking .fila-ranking { min-width: 780px; }
+  .st-key-vista_ranking .titular { font-size: 2rem; }
+  [data-testid="stPopoverBody"] { max-width: calc(100vw - 16px) !important; }
+}
+@media (max-width: 390px) {
+  .st-key-isla_marca .marca { display: none; }
+  .st-key-isla_marca [data-testid="stImage"] { padding-right: 4px; }
+  .st-key-barra button[data-variant="segmented_control"] { padding: 0 6px !important; }
+  .st-key-top .eyebrow { font-size: 0.58rem; gap: 6px; }
+  .st-key-top .fila { grid-template-columns: 22px minmax(0, 1fr) 52px 30px; gap: 6px; }
+}
+/* Selector de apariencia: las dos opciones conservan su nombre y el modo activo destaca con relleno sólido. */
+.st-key-ajustes .st-key-estilo button[data-variant="segmented_control"] {
+  min-height: 46px !important; border: 1px solid var(--borde-fuerte) !important; border-radius: 12px !important;
+  background: var(--campo) !important; color: var(--texto) !important; font-weight: 600 !important;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+.st-key-ajustes .st-key-estilo button[data-variant="segmented_control"]:hover {
+  border-color: var(--acento) !important; background: var(--acento-suave) !important;
+}
+.st-key-ajustes .st-key-estilo button[data-variant="segmented_control"][aria-checked="true"] {
+  border-color: var(--acento) !important; background: var(--acento) !important; color: var(--panel-solido) !important;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--acento) 28%, transparent) !important;
+}
+.st-key-ajustes .st-key-estilo button[data-variant="segmented_control"] * { color: inherit !important; }
+.st-key-ajustes [data-testid="stCaptionContainer"] { margin-top: -5px; }
+.st-key-ajustes [data-testid="stCaptionContainer"] p { color: var(--suave) !important; font-size: 0.75rem !important; }
+/* El foco de teclado queda visible incluso en los botones transparentes de las filas. */
+[class*="st-key-fila_"] button:focus-visible, .stApp button:focus-visible, .stApp a:focus-visible {
+  outline: 2px solid var(--acento) !important; outline-offset: 3px !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+"""
+
+
 def inyectar_css(estilo):
     # Las fuentes van con @import dentro del <style>: st.html quita las etiquetas <link>
-    st.html(f"<style>@import url('{FUENTES}');{_variables(estilo)}{_BASE}{_PIEZAS}{_CONTROLES}{_INTERFAZ}{_PANEL_Y_BARRA}{_MENU}{_ASISTENTE}{_MODO_REAL}{_PERFIL}{_PULIDO}</style>")
+    st.html(f"<style>@import url('{FUENTES}');{_variables(estilo)}{_BASE}{_PIEZAS}{_CONTROLES}{_INTERFAZ}{_PANEL_Y_BARRA}{_MENU}{_ASISTENTE}{_MODO_REAL}{_PERFIL}{_PULIDO}{_RESPONSIVE}</style>")

@@ -303,19 +303,19 @@ def test_el_menu_es_un_asistente_paso_a_paso():
 
 
 def test_el_modo_real_sin_modelos_dice_que_falta_y_no_inventa_notas(monkeypatch):
+    import streamlit as st
     from src.cuadro_mandos import datos, modelos_reales
     # El índice ya está conectado (modelo de Olalla): aquí se desconecta para ver cómo avisa la app
     monkeypatch.setattr(modelos_reales, "nota_viabilidad", modelos_reales._sin_conectar)
-    at = arrancar()
-    at.button_group(key="fuente_datos").set_value(datos.Fuente.REAL).run()
+    st.cache_data.clear()                                          # sin tablas cacheadas por otros tests
+    at = arrancar()                                                                              # siempre en modo Real
     assert not at.exception
     assert "Índice de viabilidad" in texto(at)                                                  # qué falta
     assert not re.search(r"#\d{2}\b", texto(at))                                               # sin números de issue
     mapa_json = at.get("deck_gl_json_chart")[0].proto.json
     assert "provincias_sin_notas" in mapa_json                                               # España en gris, sin notas
-    at.button(key="ver_vista_previa").click().run()                                         # y se vuelve a la vista previa
-    assert at.session_state["fuente_datos"] is datos.Fuente.PREVIA
-    assert "provincias_sin_notas" not in at.get("deck_gl_json_chart")[0].proto.json          # con las notas del modelo
+    assert "fuente_datos" not in at.session_state                                           # sin botón de vista previa
+    st.cache_data.clear()                                          # no dejar esta tabla a medias al siguiente test
 
 
 def test_vista_previa_y_modo_real_dan_las_mismas_notas_y_el_mismo_ranking():
@@ -338,8 +338,7 @@ def test_datos_y_apariencia_van_escondidos_en_el_menu_de_perfil(monkeypatch):
     from src.cuadro_mandos import datos, modelos_reales
     monkeypatch.setattr(modelos_reales, "nota_viabilidad", modelos_reales._sin_conectar)   # sin leer el Data Lake
     at = arrancar()
-    assert "Ajustes" in texto(at) and "Apariencia" in texto(at) and "Datos de ejemplo" in texto(at)
-    at.button_group(key="fuente_datos").set_value(datos.Fuente.REAL).run()          # se siguen pudiendo elegir
+    assert "Ajustes" in texto(at) and "Apariencia" in texto(at) and "Datos de ejemplo" not in texto(at)
     at.button_group(key=CLAVE_ESTILO).set_value(Estilo.CLARO).run()
     assert not at.exception
     assert "3 de 5 modelos conectados" in texto(at)          # consumos (#61), clasificador (#59) y simulador (#62); el índice, desconectado aquí
