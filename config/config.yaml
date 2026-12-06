@@ -61,6 +61,33 @@ simulador:
   # Regla del equipo: diferencia máxima (%) entre el consumo declarado en cpd_referencia y el calculado
   tolerancia_consumo_pct: 5
 
+# Hipótesis económicas del simulador: costes, VAN, TIR, ROI y payback (issue #62).
+# Ver docs/simulacion.md. Todo va a PRECIOS CONSTANTES (euros de hoy): por eso la tasa de
+# descuento es REAL (sin inflación). Con null, el valor no tiene fuente todavía y el simulador da
+# un error que dice qué falta: así no se calcula ningún VAN con cifras inventadas.
+finanzas:
+  # Años de la proyección. El enunciado pide proyectar la sostenibilidad a diez años.
+  horizonte_anios: 10
+  # Tasa de descuento real anual (fracción: 0.07 = 7 %). PENDIENTE DE FUENTE.
+  tasa_descuento: null
+  # Precio de la electricidad comprada a la red (€/MWh). Un número (igual todos los años) o una
+  # lista con un valor por año del horizonte (p. ej. la previsión de la issue #60). PENDIENTE DE FUENTE
+  # (REE: precio spot medio en data/raw/energia/ree_precios_horarios.csv o data/gold/ de previsiones).
+  precio_electricidad_eur_mwh: null
+  # Precio del agua (€/m³). PENDIENTE DE FUENTE (INE: coste_unitario_eur_m3, src/agua_suministro.py).
+  precio_agua_eur_m3: null
+  # Coste de empresa de una persona al año (€). PENDIENTE DE FUENTE (p. ej. INE, encuesta de coste laboral).
+  coste_persona_eur_anio: null
+  # Mantenimiento anual en % de la inversión inicial. PENDIENTE DE FUENTE.
+  mantenimiento_pct_inversion: null
+  # Fracción (0-1] de la potencia TI que está alquilada a clientes. PENDIENTE DE FUENTE.
+  ocupacion: null
+  # Precio de alquiler de la potencia TI (€ por kW y mes). PENDIENTE DE FUENTE.
+  precio_alquiler_eur_kw_mes: null
+  # Rango razonable de inversión por MW de potencia TI [mínimo, máximo] en M€/MW, para comprobar
+  # que el presupuesto cuadra con la capacidad. PENDIENTE DE FUENTE (con null solo se avisa).
+  rango_inversion_meur_mw: null
+
 # Viabilidad de Olalla (issues #56 y #87): nota de 1 a 10 por municipio y por provincia, con el
 # sitio recomendado. Código: src/modelos/viabilidad_olalla.py. Método y fórmulas: docs/modelos.md
 viabilidad_olalla:
