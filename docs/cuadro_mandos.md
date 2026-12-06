@@ -169,7 +169,8 @@ bloque contesta a una (`modelos_reales.ficha_del_municipio` y `tarjetas._tu_cpd`
 | ¿Cuánta agua necesita para refrigerarse? | Tu centro de datos aquí | agua del balance del simulador (WUE de la refrigeración elegida), en m³ al año y al día, comparada con lo que gastan los habitantes del municipio y con la refrigeración que menos agua usa |
 | ¿Qué impacto ambiental tendría? | Entorno | % renovable de la comunidad, CO₂ de la luz comprada (factor de emisión del simulador), riesgo ambiental y espacio protegido más cercano |
 | ¿Cómo evolucionará la demanda? | Demanda de luz en la comunidad | previsión anual del modelo elegido en `data/gold/previsiones.parquet`; tramo continuo = comprobado con datos reales, discontinuo = extrapolado |
-| ¿Es rentable? | pendiente (VAN, TIR, recuperación) | faltan las hipótesis financieras de `config.yaml` |
+| ¿Es rentable? | Tu centro de datos aquí (VAN, TIR, recuperación) | `modelos_reales.economia`: fórmulas de `src/simulador.py` con la luz y el agua al precio del municipio y las demás hipótesis de la sección `finanzas`. El VAN y la TIR suman el valor residual del CPD (valor actual de los flujos de los años de vida útil que quedan; Reglamento Delegado (UE) 480/2014, art. 18); la recuperación no. Sale «pendiente» mientras falte alguna hipótesis |
+| ¿Se parece a donde ya hay CPD? | Tu centro de datos aquí (similitud con CPD reales) | `modelos_reales.probabilidad_cpd`: percentil (0-100 %) de la regresión logística de `parecido_cpd` (`src/modelos/viabilidad_olalla.py`, #87). Solo en modo Real |
 
 Cada bloque lleva debajo del título una línea que dice **qué mide** y, al final, una frase con una
 bombilla que explica **qué significa** el dato en lenguaje llano (`modelos_reales.explicaciones`). Para
@@ -177,13 +178,14 @@ el peso sobre el municipio se usan unos umbrales orientativos (`PESO_POCO` = 10 
 son un **supuesto** para leer la cifra, no salen de ninguna norma.
 
 Lo que todavía no sale: los **embalses de la cuenca** del municipio (no hay ninguna tabla que diga a
-qué cuenca hidrográfica pertenece cada municipio) y la rentabilidad. Si falta un archivo del lago,
+qué cuenca hidrográfica pertenece cada municipio) y, mientras falten las hipótesis de `finanzas`, la rentabilidad. Si falta un archivo del lago,
 su bloque dice «sin datos» en vez de inventarse la cifra.
 
 ### Ranking
 
 Las 52 provincias de mejor a peor, con su nota, su mejor municipio, su punto de referencia y el coste
-de luz y agua. Se pueden filtrar por comunidad autónoma, descargar en CSV y pulsar una fila para
+de luz y agua (en modo Real con el simulador económico, también el VAN y los años de recuperación; el
+CSV lleva además la TIR). Se pueden filtrar por comunidad autónoma, descargar en CSV y pulsar una fila para
 verla en el mapa. El mapa y el ranking usan la **misma tabla** (`datos.provincias(proyecto)`), así
 que siempre enseñan el mismo escenario.
 
@@ -192,7 +194,10 @@ que siempre enseñan el mismo escenario.
 Mientras no esté el modelo de consumos (#61), la app hace una estimación sencilla
 (`contrato.estimar_costes`):
 
-- **Potencia** = inversión ÷ 15 M€/MW (el CPD de referencia de `config.yaml`: 450 M€ para 30 MW).
+- **Potencia** = inversión ÷ 9 M€/MW (`contrato.MEUR_POR_MW`). SUPUESTO a partir de KPMG (2026): construir y
+  equipar 1 MW de un CPD de alquiler en España cuesta unos 6,7 + 3,5 M$ (≈ 8,8 M€), sin servidores. No se usan
+  los 15 M€/MW del CPD de referencia (450 M€ / 30 MW) porque incluyen los servidores, y los ingresos del
+  simulador económico son solo el alquiler de la potencia.
 - **Luz al año** = potencia × 0,7 (uso medio) × 8.760 h × PUE.
 - **Agua al año** = potencia × 0,7 × 8.760 h × WUE.
 - **Coste** = consumo × precio del municipio × años.
@@ -217,8 +222,8 @@ llegan con el simulador económico (#62).
   |---|---|---|---|---|
   | Índice de viabilidad | #56 | `nota_viabilidad` | Sí | **Conectado**: modelo de Olalla (`src/modelos/viabilidad_olalla.py`) |
   | Energía, agua e impacto del CPD | #61 | `consumos` | Sí | **Conectado**: `calcular_balance` de `src/simulador.py` |
-  | Clasificador con los CPD existentes | #59 | `probabilidad_cpd` | No | Pendiente |
-  | Simulador económico | #62 | `economia` | No | Pendiente: faltan las hipótesis de la sección `finanzas` |
+  | Clasificador con los CPD existentes | #59 | `probabilidad_cpd` | No | **Conectado**: `parecido_cpd` de `src/modelos/viabilidad_olalla.py` (regresión logística de #87) |
+  | Simulador económico | #62 | `economia` | No | **Enchufado**: cuenta como conectado cuando la sección `finanzas` de `config.yaml` no tiene ningún `null` |
   | Previsiones a 10 años | #60 | `previsiones` | No | Pendiente |
 
 Mientras una función lleve el decorador `@pendiente`, la app sabe que ese modelo falta. Si falta

@@ -68,25 +68,36 @@ simulador:
 finanzas:
   # Años de la proyección. El enunciado pide proyectar la sostenibilidad a diez años.
   horizonte_anios: 10
-  # Tasa de descuento real anual (fracción: 0.07 = 7 %). PENDIENTE DE FUENTE.
-  tasa_descuento: null
+  # Tasa de descuento real anual (fracción: 0.07 = 7 %). Fuente: Reglamento Delegado (UE) 480/2014,
+  # art. 19.3: 4 % real como referencia para inversión pública. SUPUESTO: un inversor privado pediría más.
+  tasa_descuento: 0.04
   # Precio de la electricidad comprada a la red (€/MWh). Un número (igual todos los años) o una
-  # lista con un valor por año del horizonte (p. ej. la previsión de la issue #60). PENDIENTE DE FUENTE
-  # (REE: precio spot medio en data/raw/energia/ree_precios_horarios.csv o data/gold/ de previsiones).
-  precio_electricidad_eur_mwh: null
-  # Precio del agua (€/m³). PENDIENTE DE FUENTE (INE: coste_unitario_eur_m3, src/agua_suministro.py).
-  precio_agua_eur_m3: null
-  # Coste de empresa de una persona al año (€). PENDIENTE DE FUENTE (p. ej. INE, encuesta de coste laboral).
-  coste_persona_eur_anio: null
-  # Mantenimiento anual en % de la inversión inicial. PENDIENTE DE FUENTE.
-  mantenimiento_pct_inversion: null
-  # Fracción (0-1] de la potencia TI que está alquilada a clientes. PENDIENTE DE FUENTE.
-  ocupacion: null
-  # Precio de alquiler de la potencia TI (€ por kW y mes). PENDIENTE DE FUENTE.
-  precio_alquiler_eur_kw_mes: null
+  # lista con un valor por año del horizonte (p. ej. la previsión de la issue #60). Fuente: media del
+  # mercado mayorista español en 2025 (Grupo ASE, publicado en Energías Renovables, 7-1-2026).
+  # Solo se usa si al municipio le falta precio_medio_eur_mwh.
+  precio_electricidad_eur_mwh: 65.52
+  # Precio del agua (€/m³). Fuente: INE, Estadística sobre el suministro y saneamiento del agua 2024:
+  # coste unitario medio de España (1,09 suministro + 0,93 saneamiento).
+  # Solo se usa si al municipio le falta coste_unitario_eur_m3.
+  precio_agua_eur_m3: 2.02
+  # Coste de empresa de una persona al año (€). Fuente: INE, Encuesta Trimestral de Coste Laboral,
+  # 4.º trimestre 2025: 3.382,48 € por trabajador y mes (media de todas las actividades) × 12.
+  coste_persona_eur_anio: 40590
+  # Mantenimiento anual en % de la inversión inicial. SUPUESTO calculado con KPMG (2026), Benchmarking
+  # capex and opex in the global data centre market: mantenimiento de 1,5 M$/año por 30 MW en Europa
+  # entre la inversión en España (6,7 + 3,5 M$/MW × 30 MW) ≈ 0,5 %.
+  mantenimiento_pct_inversion: 0.5
+  # Fracción (0-1] de la potencia TI que está alquilada a clientes. Fuente: CBRE, European Data Centres
+  # Figures Q3 2025: 7 % de espacio libre en los mercados FLAPD (no hay cifra de Madrid).
+  ocupacion: 0.93
+  # Precio de alquiler de la potencia TI (€ por kW y mes). SUPUESTO: 184,06 $/kW/mes (media mundial
+  # para 250-500 kW, citada por Cloud News, 7-8-2025), pasados a euros de forma aproximada.
+  # Revisar con el tipo de cambio del BCE.
+  precio_alquiler_eur_kw_mes: 160
   # Rango razonable de inversión por MW de potencia TI [mínimo, máximo] en M€/MW, para comprobar
-  # que el presupuesto cuadra con la capacidad. PENDIENTE DE FUENTE (con null solo se avisa).
-  rango_inversion_meur_mw: null
+  # que el presupuesto cuadra con la capacidad. SUPUESTO: entre unos 8,8 M€/MW (KPMG 2026,
+  # construcción + equipos en España: 10,2 M$/MW) y los 15 M€/MW del CPD de referencia.
+  rango_inversion_meur_mw: [9, 15]
 
 # Viabilidad de Olalla (issues #56 y #87): nota de 1 a 10 por municipio y por provincia, con el
 # sitio recomendado. Código: src/modelos/viabilidad_olalla.py. Método y fórmulas: docs/modelos.md

@@ -5,6 +5,7 @@ st.dataframe) para que cambien de colores con el modo claro/oscuro.
 """
 from html import escape
 
+import pandas as pd
 import streamlit as st
 
 from src.cuadro_mandos import componentes as ui
@@ -56,7 +57,16 @@ def _fila(f, estilo):
             f"<span class='num'><b>{ui.numero(f['nota'])}</b></span>"
             f"<span>{escape(f['municipio_recomendado'])}<div class='sub'>"
             f"<code>{c.coordenadas_texto(latitud, longitud, decimales)}</code></div></span>"
-            f"<span class='num'>{ui.numero(f['coste_operativo_meur'])} M€</span></div>")
+            f"<span class='num'>{ui.numero(f['coste_operativo_meur'])} M€{_economia(f)}</span></div>")
+
+
+def _economia(f):
+    """VAN y años de recuperación del municipio recomendado, debajo del coste (solo si el simulador económico
+    está conectado en modo Real)."""
+    if "van_meur" not in f or pd.isna(f["van_meur"]):
+        return ""
+    recuperacion = "" if pd.isna(f["anios_recuperacion"]) else f" · {ui.numero(f['anios_recuperacion'])} años"
+    return f"<div class='sub'>VAN {ui.numero(f['van_meur'])} M€{recuperacion}</div>"
 
 
 CABECERA = ("<div class='fila-ranking cabecera'><span>#</span><span>Provincia</span><span>Nota</span><span></span>"
@@ -66,7 +76,7 @@ CABECERA = ("<div class='fila-ranking cabecera'><span>#</span><span>Provincia</s
 def _csv(filtrado):
     columnas = ["posicion", "provincia", "ccaa", "nota", "semaforo", "municipio_recomendado", "latitud", "longitud",
                 *[s for s in ("sitio_poligono", "sitio_hectareas", "sitio_latitud", "sitio_longitud") if s in filtrado],
-                "coste_operativo_meur"]
+                "coste_operativo_meur", *[x for x in ("van_meur", "tir_pct", "anios_recuperacion") if x in filtrado]]
     tabla = filtrado[columnas]
     return tabla.to_csv(index=False).encode("utf-8-sig")
 

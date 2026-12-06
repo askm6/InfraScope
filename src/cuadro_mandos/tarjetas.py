@@ -212,6 +212,54 @@ def _sin_dato(valor, texto):
     return "sin datos" if valor is None or pd.isna(valor) else texto
 
 
+AVISO_ECONOMIA = ("VAN, TIR y recuperación: simulador económico con las hipótesis de config.yaml (sección "
+                  "finanzas), a precios constantes. El VAN y la TIR cuentan lo que vale el CPD al final (los años "
+                  "de vida útil que le quedan); la recuperación, no.")
+
+
+def _valor_modelo(modelo, fila, proyecto):
+    """Texto de la cifra de un modelo en la ficha. «—» si el modelo no la puede dar en este municipio."""
+    valor = fila[modelo.columna]
+    if pd.isna(valor):
+        if modelo is ui.ModeloPendiente.RECUPERACION and pd.notna(fila.get("van_meur")):
+            return f"más de {proyecto.anios}"           # no se recupera dentro de los años del proyecto
+        return "—"
+    if modelo is ui.ModeloPendiente.PROBABILIDAD:
+        return ui.numero(valor * 100, 0)
+    return ui.numero(valor)
+
+
+def _lecturas_de_los_modelos(fila, proyecto):
+    """Qué significan, en lenguaje llano, el VAN y la similitud con los CPD reales (si ya están)."""
+    textos = []
+    van = fila.get("van_meur")
+    if van is not None and pd.notna(van):
+        textos.append(f"VAN {'positivo' if van >= 0 else 'negativo'}: en {proyecto.anios} años el CPD "
+                      f"{'gana más' if van >= 0 else 'gana menos'} de lo que pide la tasa de descuento. Lo que "
+                      "importa es el signo: por encima de 0, la inversión compensa.")
+    parecido = fila.get("probabilidad_cpd")
+    if parecido is not None and pd.notna(parecido):
+        textos.append(f"Similitud: {fila['municipio']} se parece a los municipios que ya tienen CPD más que el "
+                      f"{ui.numero(parecido * 100, 0)} % de los municipios (regresión logística con los CPD "
+                      "registrados). Solo compara con dónde están hoy; no dice si el CPD será rentable.")
+    return "".join(ui.lectura(t) for t in textos)
+
+
+def _resultados_de_los_modelos(fila, proyecto):
+    """VAN, TIR, recuperación y similitud con CPD reales: como cifra si su modelo ya da la columna en la tabla
+    (modo Real, modelos_reales.municipios) y como «pendiente» si no."""
+    listos = [m for m in ui.ModeloPendiente if m.columna in fila.index]
+    faltan = [m for m in ui.ModeloPendiente if m not in listos]
+    html = ""
+    if listos:
+        html += ui.rejilla([ui.metrica(m.titulo, _valor_modelo(m, fila, proyecto), m.unidad) for m in listos])
+        html += _lecturas_de_los_modelos(fila, proyecto)
+    if faltan:
+        html += "<div class='pendientes'>" + "".join(ui.pendiente(m) for m in faltan) + "</div>"
+    aviso = AVISO_ECONOMIA if "van_meur" in fila.index else c.AVISO_COSTES
+    return html + f"<div class='aviso' style='margin-top:6px'>{aviso}</div>"
+
+
 def _tu_cpd(fila, proyecto):
     """Lo que supondría el CPD del usuario en este municipio. Cada bloque responde, sin escribir la pregunta, a
     una del enunciado (impacto sobre la luz y el agua, capacidad de la red, agua, entorno, demanda futura y
@@ -231,8 +279,7 @@ def _tu_cpd(fila, proyecto):
                 ui.metrica("Agua para refrigerar", ui.numero(f["agua_cpd_m3"], 0), "m³/año"),
                 ui.metrica("Agua al día", ui.numero(f["agua_cpd_m3_dia"], 0), "m³/día")])
             + ui.lectura(texto["coste"]) + ui.lectura(texto["refrigeracion"])
-            + "<div class='pendientes'>" + "".join(ui.pendiente(m) for m in ui.ModeloPendiente) + "</div>"
-            + f"<div class='aviso' style='margin-top:6px'>{c.AVISO_COSTES}</div>")
+            + _resultados_de_los_modelos(fila, proyecto))
 
     # ¿Cuánto pesa sobre el municipio?
     luz = f["luz_pct"]

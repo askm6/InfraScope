@@ -19,14 +19,15 @@ DIMENSION_POR_ETIQUETA = {d.etiqueta: d for d in c.Dimension}
 
 
 class ModeloPendiente(Enum):
-    """Lo que mostrarán los modelos cuando estén listos (título, unidad)."""
-    RECUPERACION = ("Recuperación", "años")
-    VAN = ("VAN", "M€")
-    TIR = ("TIR", "%")
-    PROBABILIDAD = ("Similitud con CPD reales", "%")
+    """Lo que muestran los modelos en la ficha (título, unidad y columna de la tabla del modo Real). Mientras
+    la columna no está en la tabla, el dato sale como «pendiente»."""
+    RECUPERACION = ("Recuperación", "años", "anios_recuperacion")
+    VAN = ("VAN", "M€", "van_meur")
+    TIR = ("TIR", "%", "tir_pct")
+    PROBABILIDAD = ("Similitud con CPD reales", "%", "probabilidad_cpd")
 
-    def __init__(self, titulo, unidad):
-        self.titulo, self.unidad = titulo, unidad
+    def __init__(self, titulo, unidad, columna):
+        self.titulo, self.unidad, self.columna = titulo, unidad, columna
 
 
 def html(contenido):

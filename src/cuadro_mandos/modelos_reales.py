@@ -8,8 +8,10 @@ La app tiene dos fuentes de datos (botón «Vista previa / Real» de la barra de
   @pendiente, la app sabe que falta y lo enseña, en vez de inventarse datos.
 
 Para conectar un modelo: quitar @pendiente de su función y hacer que devuelva lo que dice su docstring.
-Conectados: el índice (modelo de Olalla, src/modelos/viabilidad_olalla.py) y los consumos (simulador,
-src/simulador.py). El ranking de provincias del modo Real usa la misma regla que el modelo de Olalla
+Conectados: el índice (modelo de Olalla, src/modelos/viabilidad_olalla.py), los consumos (simulador,
+src/simulador.py) y el clasificador (parecido_cpd de viabilidad_olalla, regresión logística de #87). El
+simulador económico (VAN, TIR y recuperación) está enchufado, pero solo cuenta como conectado cuando la
+sección `finanzas` de config.yaml tiene todas sus hipótesis (ver faltan_finanzas). El ranking de provincias del modo Real usa la misma regla que el modelo de Olalla
 (ranking_provincias, más abajo).
 En cuanto estén los dos necesarios (índice y consumos), el mapa, las tarjetas y el ranking salen con los
 datos reales sin tocar nada más: municipios() devuelve la misma tabla que la vista previa (mismas
@@ -221,9 +223,28 @@ def ranking_provincias(tabla):
     return ranking
 
 
-@pendiente(CLASIFICADOR)
+@st.cache_data(show_spinner=False)
+def _parecido_cpd():
+    """Parecido de 1 a 10 de cada municipio con los que ya tienen CPD (viabilidad_olalla.parecido_cpd: regresión
+    logística de modelo_olalla.py con validación cruzada por provincias). Una vez por sesión: entrena 5 modelos.
+    Serie con índice codigo_ine (5 cifras); vacía (NaN) si falta objetivo_cpd.csv."""
+    from src.modelos import viabilidad_olalla
+    tabla = _tabla_modelo()
+    parecido = viabilidad_olalla.parecido_cpd(tabla)
+    codigos = tabla["codigo_ine"].astype(str).str.zfill(5)
+    return pd.Series(parecido.to_numpy(), index=codigos.to_numpy())
+
+
 def probabilidad_cpd(municipios):
-    """De 0 a 1, cuánto se parece cada sitio a los CPD que ya existen: pd.Series con el mismo índice."""
+    """De 0 a 1, cuánto se parece cada sitio a los CPD que ya existen: pd.Series con el mismo índice.
+
+    Es el percentil de la probabilidad que da la regresión logística (parecido_cpd = 1 + 9 × percentil, así que
+    percentil = (parecido − 1) / 9). Se lee como «se parece a los municipios con CPD más que el X % de los
+    municipios». No es la probabilidad de que el CPD salga bien: solo compara con dónde están los CPD de hoy.
+    NaN si el municipio no está en los datos del clasificador."""
+    parecido = _parecido_cpd()
+    codigos = municipios["codigo_ine"].astype(str).str.zfill(5)
+    return ((parecido.reindex(codigos) - 1) / 9).set_axis(municipios.index)
 
 
 def personal_del_proyecto(referencia, potencia_mw):
@@ -233,20 +254,23 @@ def personal_del_proyecto(referencia, potencia_mw):
     return max(1, round(referencia.personal * potencia_mw / referencia.potencia_ti_mw))
 
 
-def balance_del_proyecto(proyecto):
-    """Balance anual (src/simulador.py, issue #61) del CPD que pide el usuario: el CPD de referencia de
-    config.yaml con la potencia que da su inversión, el PUE y WUE de su refrigeración y la plantilla
-    escalada a esa potencia (personal_del_proyecto)."""
+def cpd_del_proyecto(proyecto):
+    """El CPD que pide el usuario: el CPD de referencia de config.yaml con la potencia que da su inversión, el
+    PUE y WUE de su refrigeración y la plantilla escalada a esa potencia (personal_del_proyecto)."""
     from src.cpd import Refrigeracion
     from src.cpd_config import cargar_cpd
-    from src.simulador import calcular_balance, cargar_hipotesis
     referencia = cargar_cpd(c.CONFIG)
-    cpd = replace(referencia, potencia_ti_mw=proyecto.potencia_mw, pue=proyecto.refrigeracion.pue,
-                  personal=personal_del_proyecto(referencia, proyecto.potencia_mw),
-                  wue_l_kwh=proyecto.refrigeracion.wue_l_kwh,
-                  refrigeracion=Refrigeracion[proyecto.refrigeracion.name],
-                  inversion_inicial_eur=proyecto.inversion_meur * 1_000_000)
-    return calcular_balance(cpd, cargar_hipotesis(c.CONFIG))
+    return replace(referencia, potencia_ti_mw=proyecto.potencia_mw, pue=proyecto.refrigeracion.pue,
+                   personal=personal_del_proyecto(referencia, proyecto.potencia_mw),
+                   wue_l_kwh=proyecto.refrigeracion.wue_l_kwh,
+                   refrigeracion=Refrigeracion[proyecto.refrigeracion.name],
+                   inversion_inicial_eur=proyecto.inversion_meur * 1_000_000)
+
+
+def balance_del_proyecto(proyecto):
+    """Balance anual (src/simulador.py, issue #61) del CPD que pide el usuario (cpd_del_proyecto)."""
+    from src.simulador import calcular_balance, cargar_hipotesis
+    return calcular_balance(cpd_del_proyecto(proyecto), cargar_hipotesis(c.CONFIG))
 
 
 def consumos(municipios, proyecto):
@@ -494,9 +518,84 @@ def demanda_de_la_comunidad(ccaa):
     return demanda_anual_ccaa(_previsiones_demanda(), ccaa)
 
 
-@pendiente(SIMULADOR)
+def _finanzas():
+    """Hipótesis económicas de config.yaml (sección finanzas), validadas por el simulador (#62)."""
+    from src.simulador import cargar_finanzas
+    return cargar_finanzas(c.CONFIG)
+
+
+def faltan_finanzas():
+    """Hipótesis de `finanzas` que siguen a null en config.yaml. Mientras falte alguna, el simulador económico
+    no cuenta como conectado: así no sale ningún VAN calculado con cifras inventadas."""
+    return _finanzas().faltan()
+
+
+def valor_residual(flujo_anual, anios_restantes, tasa):
+    """Valor residual del CPD al final del horizonte (€ de ese año): lo que valen los flujos de los años de vida
+    útil que quedan, descontados a ese año. Reglamento Delegado (UE) 480/2014, art. 18: si los activos duran más
+    que el periodo analizado, el valor residual es el valor actual neto de los flujos de los años que quedan, y
+    solo se suma si los ingresos superan a los costes (flujo positivo). Si no, 0."""
+    if flujo_anual <= 0 or anios_restantes <= 0:
+        return 0.0
+    return sum(flujo_anual / (1 + tasa) ** t for t in range(1, anios_restantes + 1))
+
+
+def _indicadores(flujos, tasa, residual=0.0):
+    """(VAN en M€, TIR en %, años de recuperación) con las fórmulas de src/simulador.py. El valor residual se
+    suma al flujo del último año para el VAN y la TIR, pero no para los años de recuperación (sería contar como
+    cobrado lo que vale el CPD al final). La TIR y los años son NaN cuando el simulador no los da."""
+    from src.simulador import payback, tir, van
+    con_residual = (*flujos[:-1], flujos[-1] + residual)
+    valor_tir, _ = tir(con_residual)
+    anios, _ = payback(flujos)
+    return (van(con_residual, tasa) / 1e6, float("nan") if valor_tir is None else valor_tir * 100,
+            float("nan") if anios is None else anios)
+
+
 def economia(municipios, proyecto):
-    """DataFrame con el mismo índice que `municipios` y las columnas de COLUMNAS_ECONOMIA."""
+    """DataFrame con el mismo índice que `municipios` y las columnas de COLUMNAS_ECONOMIA: VAN (M€), TIR (%) y
+    años para recuperar la inversión del CPD del usuario en cada municipio (simulador económico, issue #62).
+
+    Mismas fórmulas que simulador.evaluar_inversion, con dos cambios para el cuadro de mandos:
+    - El horizonte son los años del proyecto del usuario (no finanzas.horizonte_anios).
+    - La luz y el agua se pagan al precio de cada municipio (precio_medio_eur_mwh y coste_unitario_eur_m3, los
+      mismos que usa consumos()). Si un municipio no tiene precio, se usa el de config.yaml.
+    - Se suma el valor residual del CPD al final (valor_residual, Reglamento Delegado (UE) 480/2014, art. 18):
+      el CPD sigue funcionando los años de vida útil que quedan después del horizonte.
+    Los ingresos, el personal y el mantenimiento son iguales en todos los municipios (costes_ingresos_anuales).
+    Si los años superan la vida útil del CPD, todo queda en NaN (el simulador no lo admite). Lanza
+    ModeloNoConectado si faltan hipótesis en config.yaml."""
+    from src.simulador import _precios_por_anio, calcular_balance, cargar_hipotesis, costes_ingresos_anuales
+    finanzas = _finanzas()
+    if finanzas.faltan():
+        raise ModeloNoConectado("Faltan hipótesis financieras en config.yaml: " + ", ".join(finanzas.faltan()))
+    cpd = cpd_del_proyecto(proyecto)
+    resultado = pd.DataFrame(float("nan"), index=municipios.index, columns=list(COLUMNAS_ECONOMIA))
+    if proyecto.anios > cpd.vida_util_anios:
+        return resultado
+    balance = calcular_balance(cpd, cargar_hipotesis(c.CONFIG))
+    # Parte común a todos los municipios: ingresos − personal − mantenimiento (luz y agua a 0 € aquí)
+    comun = costes_ingresos_anuales(cpd, balance, replace(finanzas, horizonte_anios=proyecto.anios,
+                                                          precio_electricidad_eur_mwh=0.0, precio_agua_eur_m3=0.0))
+    flujo_comun = comun["flujo_neto_eur"].to_numpy()
+    try:
+        luz_config = _precios_por_anio(finanzas.precio_electricidad_eur_mwh, proyecto.anios,
+                                       "precio_electricidad_eur_mwh")
+    except ValueError:              # una lista de precios con otro número de años que el proyecto
+        luz_config = None
+    vacia = pd.Series(float("nan"), index=municipios.index)
+    precios = pd.DataFrame({"luz": municipios.get("precio_medio_eur_mwh", vacia),
+                            "agua": municipios.get("coste_unitario_eur_m3", vacia).fillna(finanzas.precio_agua_eur_m3)})
+    # Muchos municipios comparten precios: se calcula una vez por cada par (luz, agua)
+    for (luz, agua), filas in precios.groupby(["luz", "agua"], dropna=False).groups.items():
+        luz_anual = (luz,) * proyecto.anios if pd.notna(luz) else luz_config
+        if luz_anual is None:
+            continue
+        flujos = (-cpd.inversion_inicial_eur, *(f - balance.energia_red_mwh * p - balance.agua_m3_anio * agua
+                                                for f, p in zip(flujo_comun, luz_anual)))
+        residual = valor_residual(flujos[-1], cpd.vida_util_anios - proyecto.anios, finanzas.tasa_descuento)
+        resultado.loc[filas, list(COLUMNAS_ECONOMIA)] = list(_indicadores(flujos, finanzas.tasa_descuento, residual))
+    return resultado.round({"van_meur": 2, "tir_pct": 1, "anios_recuperacion": 1})
 
 
 @pendiente(PREVISIONES)
@@ -504,13 +603,20 @@ def previsiones(proyecto):
     """Series a 10 años (demanda eléctrica, precio de la luz y embalses) para la vista de previsiones."""
 
 
+_economia_del_simulador = economia       # la de este módulo (los tests pueden cambiarla por un modelo de prueba)
+
 FUNCION = {INDICE: "nota_viabilidad", CLASIFICADOR: "probabilidad_cpd", CONSUMOS: "consumos",
            SIMULADOR: "economia", PREVISIONES: "previsiones"}
 
 
 def conectado(modelo):
-    """True si la función del modelo ya no lleva @pendiente (se mira la del módulo en ese momento)."""
-    return not hasattr(globals()[FUNCION[modelo]], "modelo_pendiente")
+    """True si la función del modelo ya no lleva @pendiente (se mira la del módulo en ese momento). El simulador
+    económico, además, necesita todas las hipótesis de `finanzas` en config.yaml (faltan_finanzas)."""
+    if hasattr(globals()[FUNCION[modelo]], "modelo_pendiente"):
+        return False
+    if modelo is SIMULADOR and globals()["economia"] is _economia_del_simulador:
+        return not faltan_finanzas()
+    return True
 
 
 def municipios(proyecto):

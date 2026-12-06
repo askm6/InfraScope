@@ -327,7 +327,7 @@ def test_vista_previa_y_modo_real_dan_las_mismas_notas_y_el_mismo_ranking():
     from src.cuadro_mandos.datos import c
     previa = datos.Proyecto(20, 10, c.Refrigeracion.EVAPORATIVA, datos.pesos_como_tupla(c.Prioridad.EQUILIBRADA.pesos))
     real = dataclasses.replace(previa, fuente=datos.Fuente.REAL)
-    assert modelos_reales.conectado(modelos_reales.INDICE) and not modelos_reales.conectado(modelos_reales.SIMULADOR)
+    assert modelos_reales.conectado(modelos_reales.INDICE)
     tabla_real, tabla_previa = modelos_reales.municipios(real), datos.municipios(previa)
     assert set(tabla_previa.columns) <= set(tabla_real.columns)
     assert tabla_real["nota"].equals(tabla_previa["nota"])
@@ -342,7 +342,7 @@ def test_datos_y_apariencia_van_escondidos_en_el_menu_de_perfil(monkeypatch):
     at.button_group(key="fuente_datos").set_value(datos.Fuente.REAL).run()          # se siguen pudiendo elegir
     at.button_group(key=CLAVE_ESTILO).set_value(Estilo.CLARO).run()
     assert not at.exception
-    assert "1 de 5 modelos conectados" in texto(at)          # los consumos (#61); el índice, desconectado aquí
+    assert "3 de 5 modelos conectados" in texto(at)          # consumos (#61), clasificador (#59) y simulador (#62); el índice, desconectado aquí
     assert at.session_state[CLAVE_ESTILO] is Estilo.CLARO
 
 
