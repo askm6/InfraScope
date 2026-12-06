@@ -295,8 +295,10 @@ def consumos(municipios, proyecto):
 # La ficha de cada municipio responde, sin escribir la pregunta, a lo que pide el enunciado: cuánto pesa el
 # CPD sobre el municipio, si la red eléctrica y el agua aguantan, el coste, el entorno y la demanda futura.
 
+COLUMNAS_EMBALSES = ("cuenca", "llenado_pct", "reserva_hm3", "capacidad_hm3", "fecha_embalses", "llenado_habitual_pct")
 COLUMNAS_FICHA = ("nudo_con_capacidad_cercano", "nudo_con_capacidad_km", "nudo_con_capacidad_disp_rdt_demanda_mw",
-                  "suministro_total_l_hab_dia", "anio_agua", "riesgo_ambiental")
+                  "suministro_total_l_hab_dia", "anio_agua", "riesgo_ambiental", *COLUMNAS_EMBALSES)
+RUTA_EMBALSES_BRUTO = "data/raw/agua/embalses_semanal_2016_2026.csv"      # serie completa, para lo habitual
 
 
 @st.cache_data(show_spinner=False)
@@ -325,8 +327,57 @@ def _datos_ficha():
                       .drop_duplicates("codigo_ine").set_index("codigo_ine"))
     except (FileNotFoundError, KeyError):
         pass
+    partes.append(_embalses_de_los_municipios())
     datos = pd.concat(partes, axis=1) if partes else pd.DataFrame()
     return datos.reindex(columns=list(COLUMNAS_FICHA))
+
+
+def embalses_de_cuenca(actual, historico, cuenca):
+    """Estado de los embalses de una cuenca en la última semana con datos, o None si no hay datos.
+    `actual` y `historico` son tablas semanales por cuenca (columnas fecha, anio, semana, cuenca, capacidad_hm3,
+    reserva_hm3 y llenado_pct, como cuencas_semanal.csv); `historico` puede ser None. Devuelve el % de llenado,
+    los hm³ de reserva y de capacidad, la fecha y el llenado medio de esa misma semana del año en los años
+    anteriores (None si no hay datos de esas semanas)."""
+    if not cuenca or actual is None or actual.empty:
+        return None
+    propia = actual[actual["cuenca"] == cuenca].dropna(subset=["fecha", "llenado_pct"])
+    if propia.empty:
+        return None
+    ultima = propia.sort_values("fecha").iloc[-1]
+    habitual = None
+    if historico is not None and not historico.empty:
+        anteriores = historico[(historico["cuenca"] == cuenca) & (historico["semana"] == ultima["semana"])
+                               & (historico["anio"] < ultima["anio"])].dropna(subset=["llenado_pct"])
+        if len(anteriores):
+            habitual = float(anteriores["llenado_pct"].mean())
+    return {"cuenca": cuenca, "llenado_pct": float(ultima["llenado_pct"]),
+            "reserva_hm3": float(ultima["reserva_hm3"]), "capacidad_hm3": float(ultima["capacidad_hm3"]),
+            "fecha_embalses": pd.Timestamp(ultima["fecha"]).strftime("%Y-%m-%d"), "llenado_habitual_pct": habitual}
+
+
+def _embalses_de_los_municipios():
+    """Por municipio (índice codigo_ine): su cuenca y el estado de sus embalses (ver embalses_de_cuenca).
+    La cuenca sale de cuencas_municipios.csv (src/cuencas_municipios.py), el estado actual de cuencas_semanal.csv
+    y lo habitual de la serie completa de embalses (data/raw/agua). Sin cuenca o sin datos, quedan vacíos."""
+    from src import agua
+    from src.cuencas_municipios import cargar_cuencas_municipios
+    cuencas = cargar_cuencas_municipios()
+    if cuencas.empty:
+        return pd.DataFrame(columns=list(COLUMNAS_EMBALSES))
+    try:
+        actual = pd.read_csv(c.RAIZ / agua.RUTA_SALIDA_CUENCAS, encoding="utf-8-sig", parse_dates=["fecha"])
+    except FileNotFoundError:
+        actual = None
+    try:
+        historico = agua.resumen_cuencas(agua.calcular(agua.limpiar(agua.cargar_datos(c.RAIZ / RUTA_EMBALSES_BRUTO))))
+    except FileNotFoundError:
+        historico = None
+    por_cuenca = {nombre: embalses_de_cuenca(actual, historico, nombre) for nombre in cuencas["cuenca"].unique() if nombre}
+    estado = pd.DataFrame([{"cuenca": nombre, **datos} for nombre, datos in por_cuenca.items() if datos])
+    if estado.empty:
+        return pd.DataFrame(columns=list(COLUMNAS_EMBALSES))
+    union = cuencas[["codigo_ine", "cuenca"]].merge(estado.drop_duplicates("cuenca"), on="cuenca", how="left")
+    return union.set_index("codigo_ine")
 
 
 @st.cache_data(show_spinner=False)
@@ -409,7 +460,19 @@ def ficha(fila, extra, balance, proyecto, factor=None):
         "empleo_directo": balance.empleo_directo,
         "co2_t_anio": None if factor is None else balance.energia_red_mwh * factor.tco2_por_mwh,
         "riesgo_ambiental": dato(extra, "riesgo_ambiental"),
+        "embalses": _embalses_de_la_ficha(extra, dato),
     }
+
+
+def _embalses_de_la_ficha(extra, dato):
+    """Los embalses de la cuenca del municipio para la ficha, o None si no hay datos (sin cuenca, o cuenca sin
+    datos de embalses, como Canarias, Baleares, Ceuta y Melilla)."""
+    llenado = dato(extra, "llenado_pct")
+    if dato(extra, "cuenca") is None or llenado is None:
+        return None
+    return {"cuenca": extra["cuenca"], "llenado_pct": llenado, "reserva_hm3": dato(extra, "reserva_hm3"),
+            "capacidad_hm3": dato(extra, "capacidad_hm3"), "fecha": dato(extra, "fecha_embalses"),
+            "habitual_pct": dato(extra, "llenado_habitual_pct")}
 
 
 # Umbrales para explicar con palabras el peso del CPD sobre el municipio (% de su consumo). SUPUESTO: son
