@@ -128,8 +128,8 @@ España en el ámbar más intenso. Los colores son los mismos en modo claro y os
 
   El resumen enseña el mejor sitio con lo elegido y permite volver a cualquier paso o
   restablecer los valores de partida. En la barra solo quedan la inversión y los años.
-- **Círculo de perfil**: los ajustes de **datos** (Vista previa o Real) y de **apariencia** (oscuro
-  o claro). En modo Real el círculo lleva un punto ámbar.
+- **Círculo de perfil**: cuántos modelos del proyecto están conectados y la **apariencia** (oscuro
+  o claro). La app usa siempre los modelos (modo Real): la vista previa ya no se puede elegir (#91).
 
 ### Mapa de España
 
@@ -214,8 +214,7 @@ llegan con el simulador económico (#62).
 
 ## Vista previa y modo Real
 
-- **Vista previa** (por defecto): la nota del modelo de Olalla y los costes provisionales.
-- **Real**: lo que den los modelos del proyecto. Se conectan en
+- **Real** (siempre, desde #91): lo que den los modelos del proyecto. Se conectan en
   `src/cuadro_mandos/modelos_reales.py`, una función por modelo:
 
   | Modelo | Issue | Función | ¿Hace falta para el mapa? | Estado |
@@ -228,7 +227,9 @@ llegan con el simulador económico (#62).
 
 Mientras una función lleve el decorador `@pendiente`, la app sabe que ese modelo falta. Si falta
 uno necesario, el modo Real enseña España en gris, sin notas, con la lista de modelos y su
-issue, y un botón para volver a la vista previa: **no se inventa ningún dato**.
+issue: **no se inventa ningún dato**. La **vista previa** (nota del modelo de Olalla con costes
+provisionales, `Fuente.PREVIA`) ya no se puede elegir en la app; el código se queda porque lo usan los
+tests que comparan las dos vistas.
 
 Para conectar un modelo hay que quitar `@pendiente` de su función y devolver lo que dice su
 docstring. Cuando estén los dos necesarios, el mapa, las fichas y el ranking salen con los datos

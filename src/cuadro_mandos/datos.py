@@ -13,7 +13,6 @@ import streamlit as st
 from src.cuadro_mandos import contrato as c
 from src.cuadro_mandos import modelos_reales
 
-CLAVE_FUENTE = "fuente_datos"
 
 
 class Fuente(Enum):
@@ -32,7 +31,7 @@ class Proyecto:
     anios: int
     refrigeracion: c.Refrigeracion
     pesos: tuple          # ((nombre de Dimension, peso), ...) para poder usarlo de clave de caché
-    fuente: Fuente = Fuente.PREVIA   # vista previa (lo de ahora) o real (los modelos)
+    fuente: Fuente = Fuente.REAL     # la app usa siempre los modelos; PREVIA solo queda para los tests
 
     @property
     def pesos_dict(self):

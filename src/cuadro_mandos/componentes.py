@@ -55,6 +55,13 @@ def seccion(texto, paso=None):
     return f"<div class='seccion'>{numero_paso}{escape(texto)}</div>"
 
 
+def plegable(titulo, contenido, abierto=True):
+    """Apartado que se puede esconder, como un menú: el título lleva una flecha y al pulsarlo se pliega o se
+    despliega el contenido (<details> de HTML, sin recargar la app). Empieza abierto."""
+    return (f"<details class='plegable'{' open' if abierto else ''}><summary class='seccion'>{escape(titulo)}"
+            f"{icono('expand_more', 18)}</summary>{contenido}</details>")
+
+
 def valor_control(etiqueta, valor):
     return f"<div class='valor-control'><span>{escape(etiqueta)}</span><b>{escape(valor)}</b></div>"
 
@@ -160,12 +167,18 @@ def nota_aviso(texto):
     return f"<div class='nota-aviso'>{icono('info', 16)}<span>{escape(texto)}</span></div>"
 
 
-def fila(numero_fila, nombre, subtitulo, nota, estilo):
-    return (f"<div class='fila' style='--i:{numero_fila}'><span class='n p{numero_fila}'>{numero_fila}</span>"
-            f"<span class='nombre'>{escape(nombre)}<span class='sub'>{escape(subtitulo)}</span></span>"
+def fila(numero_fila, nombre, subtitulo, nota, estilo, clase_nota=None, etiqueta_nota=None, color_nota=None):
+    clase = f" {clase_nota}" if clase_nota else ""
+    etiqueta = (f"<span class='estado-nota' style='--color-estado:{color_nota}'>"
+                f"<i style='background:{color_nota}'></i>{escape(etiqueta_nota)}</span> · "
+                if etiqueta_nota and color_nota else "")
+    color_barra = color_nota or estilo.hex_nota(nota, primero=numero_fila == 1)
+    color_valor = f" style='color:{color_nota}'" if color_nota else ""
+    return (f"<div class='fila{clase}' style='--i:{numero_fila}'><span class='n p{numero_fila}'>{numero_fila}</span>"
+            f"<span class='nombre'>{escape(nombre)}<span class='sub'>{etiqueta}{escape(subtitulo)}</span></span>"
             f"<div class='pista'><div style='width:{nota * 10:.0f}%;"
-            f"background:{estilo.hex_nota(nota, primero=numero_fila == 1)}'></div></div>"
-            f"<b>{numero(nota)}</b></div>")
+            f"background:{color_barra}'></div></div>"
+            f"<b{color_valor}>{numero(nota)}</b></div>")
 
 
 def fila_pulsable(clave, contenido_html, etiqueta, al_pulsar, args):

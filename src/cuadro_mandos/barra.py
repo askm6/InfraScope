@@ -3,6 +3,7 @@ botón de modo oscuro/claro. Los parámetros viven en un menú desplegable para 
 toda la pantalla."""
 import math
 from html import escape
+from pathlib import Path
 
 import streamlit as st
 
@@ -10,8 +11,10 @@ from src.cuadro_mandos import componentes as ui
 from src.cuadro_mandos import datos
 from src.cuadro_mandos import estado
 from src.cuadro_mandos import modelos_reales
-from src.cuadro_mandos.datos import CLAVE_FUENTE, Fuente, Proyecto, c
+from src.cuadro_mandos.datos import Fuente, Proyecto, c
 from src.cuadro_mandos.estilo import CLAVE_ESTILO, Estilo
+
+LOGO = Path(__file__).with_name("assets") / "infrascope-logo.png"
 
 PRIORIDAD = {
     c.Prioridad.EQUILIBRADA: ":material/balance: Equilibrada", c.Prioridad.ENERGIA_VERDE: ":material/eco: Renovable",
@@ -77,7 +80,8 @@ def _iniciar():
 
 
 def _fuente():
-    return st.session_state.get(CLAVE_FUENTE) or Fuente.PREVIA
+    """La app usa siempre los modelos del proyecto (modo Real): la vista previa ya no se puede elegir (#91)."""
+    return Fuente.REAL
 
 
 def _actual(clave):
@@ -144,9 +148,13 @@ def _info_refrigeracion(refrigeracion):
 
 def _pesos(prioridad):
     with st.expander("Ajustar a mano el peso de cada criterio", icon=":material/tune:"):
-        pesos = {d: st.slider(f":material/{ui.ICONO_DIMENSION[d]}: {d.etiqueta}", 0, 100, round(p * 100),
-                              key=f"peso_{prioridad.name}_{d.name}")
-                 for d, p in prioridad.pesos.items()}
+        pesos = {}
+        for d, p in prioridad.pesos.items():
+            clave = f"peso_{prioridad.name}_{d.name}"
+            st.session_state.setdefault(clave, round(p * 100))
+            actual = st.session_state[clave]
+            pesos[d] = st.slider(f":material/{ui.ICONO_DIMENSION[d]}: {d.etiqueta} · {actual} %",
+                                  0, 100, key=clave)
     return c.normalizar_pesos(pesos)
 
 
@@ -269,8 +277,8 @@ def dibujar():
     """Devuelve la pantalla elegida y el proyecto del usuario."""
     with st.container(key="barra", horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
         with st.container(key="isla_marca", horizontal=True, vertical_alignment="center", width="content"):
-            ui.html("<div class='marca'><div class='logo'>" + ui.icono("dns", 18) + "</div>"
-                    "<div><b>InfraScope</b><small>Centros de datos · España</small></div></div>")
+            st.image(str(LOGO), width=36, alt="Logo de InfraScope")
+            ui.html("<div class='marca'><div><b>InfraScope</b><small>Centros de datos · España</small></div></div>")
             pantalla = st.segmented_control(
                 "Pantalla", list(estado.Pantalla), key=estado.PANTALLA, format_func=PANTALLA.get,
                 label_visibility="collapsed", on_change=_sin_vacio, args=(estado.PANTALLA, estado.Pantalla.MAPA))
@@ -281,24 +289,20 @@ def dibujar():
 
 
 def _menu_perfil():
-    """Un círculo de perfil arriba a la derecha que abre los ajustes: de dónde salen los datos (vista previa o
-    los modelos reales) y la apariencia (oscuro o claro). Antes estaban en la barra y había demasiada
-    información; en modo Real, el círculo lleva un punto ámbar. Los dos selectores llevan default= con el
-    valor actual: el contenido del menú no se monta en el navegador hasta abrirlo y volverían al de partida."""
-    real = _fuente() is Fuente.REAL
+    """Un círculo de perfil arriba a la derecha que abre los ajustes: cuántos modelos del proyecto están
+    conectados y la apariencia (oscuro o claro). Antes estaban en la barra y había demasiada información. El
+    selector lleva default= con el valor actual: el contenido del menú no se monta en el navegador hasta
+    abrirlo y volvería al de partida."""
     conectados = sum(modelos_reales.conectado(m) for m in modelos_reales.MODELOS)
-    with st.container(key="perfil_real" if real else "perfil"):
+    with st.container(key="perfil"):
         with st.popover(":material/person:", help="Ajustes: datos y apariencia"):
             with st.container(key="ajustes"):
                 ui.html("<div class='ajustes-cabeza'><span class='avatar'>" + ui.icono("person", 20) + "</span>"
                         "<div><b>Ajustes</b><small>Cómo quieres ver la app</small></div></div>"
                         "<span class='cejilla'>Datos</span>")
-                st.segmented_control("Datos", list(Fuente), key=CLAVE_FUENTE, default=_fuente(),
-                                     format_func=lambda f: f":material/{f.icono}: {f.etiqueta}",
-                                     label_visibility="collapsed", on_change=_sin_vacio, args=(CLAVE_FUENTE, Fuente.PREVIA))
-                nota = (f"Con los modelos del proyecto: {conectados} de {len(modelos_reales.MODELOS)} modelos conectados."
-                        if real else "Datos de ejemplo: la nota y los costes son provisionales.")
-                ui.html(f"<p class='ajustes-nota'>{nota}</p><span class='cejilla'>Apariencia</span>")
+                nota = f"Con los modelos del proyecto: {conectados} de {len(modelos_reales.MODELOS)} modelos conectados."
+                ui.html(f"<p class='ajustes-nota'>{nota}</p><span class='cejilla'>Apariencia de la web</span>")
                 st.segmented_control("Modo", list(Estilo), key=CLAVE_ESTILO, default=Estilo.actual(),
                                      format_func=lambda e: f"{e.icono} {e.etiqueta}", label_visibility="collapsed",
                                      on_change=_sin_vacio, args=(CLAVE_ESTILO, Estilo.OSCURO))
+                st.caption("Claro: fondo luminoso · Oscuro: fondo oscuro")
