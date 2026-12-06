@@ -221,7 +221,7 @@ def _menu_proyecto():
             pesos = _pesos(prioridad)
             with pista:
                 ui.html(f"<div class='info-refrigeracion'><p><b>{escape(PRIORIDAD_CORTA[prioridad])}.</b> "
-                        f"{PRIORIDAD_TEXTO[prioridad]}</p>{_lo_que_mas_pesa(pesos)}</div>")
+                        f"{PRIORIDAD_TEXTO[prioridad]}</p>{_lo_que_mas_pesa(modelos_reales.pesos_de_la_nota(pesos))}</div>")
         proyecto = Proyecto(inversion, anios, refrigeracion, datos.pesos_como_tupla(pesos), fuente=_fuente())
         with st.container(key="paso_menu_4"):
             try:
@@ -251,7 +251,7 @@ def _menu_proyecto():
 
 def _sin_resultado(pendientes):
     """En modo Real, mientras falten modelos: no hay mejor sitio (no se inventa)."""
-    faltan = " y ".join(f"{m.nombre} ({m.issue})" for m in pendientes)
+    faltan = " y ".join(m.nombre for m in pendientes)
     return (f"<div class='mejor-vivo pendiente'><span class='trofeo'>{ui.icono('hourglass_top', 20)}</span>"
             f"<div><span class='cejilla'>Modo real</span><b>Aún sin resultado</b><small>Falta conectar {faltan}."
             "</small></div></div>")

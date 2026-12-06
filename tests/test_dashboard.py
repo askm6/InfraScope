@@ -1,6 +1,7 @@
 """Tests del cuadro de mandos con AppTest (sin navegador).
 
-Necesitan los datos que prepara `python -m src.cuadro_mandos.preparar_datos`; sin ellos se saltan."""
+Necesitan los datos que prepara `python -m src.cuadro_mandos.preparar_datos` y los del modelo de Olalla
+(data/gold/tabla_integrada.parquet y Silver); sin ellos se saltan."""
 import json
 import math
 import re
@@ -20,8 +21,25 @@ FILAS_ESPANA = 10
 
 
 ARRANQUE = Path(__file__).resolve().parents[1] / "src" / "dashboard.py"
-pytestmark = pytest.mark.skipif(not (contrato.DATOS / "municipios_puntuacion.parquet").exists(),
+pytestmark = pytest.mark.skipif(not (contrato.DATOS / "municipios_puntuacion.parquet").exists()
+                                or not (contrato.RAIZ / "data" / "gold" / "tabla_integrada.parquet").exists(),
                                 reason="faltan los datos: python -m src.cuadro_mandos.preparar_datos")
+
+
+def numero_1():
+    """(provincia, nota escrita como en el mapa) de la provincia n.º 1 con el modelo de Olalla y la prioridad
+    equilibrada (lo que sale al abrir la app). Depende de los datos, así que no se escribe a mano."""
+    from src.cuadro_mandos import datos
+    proyecto = datos.Proyecto(20, 10, c.Refrigeracion.EVAPORATIVA, datos.pesos_como_tupla(c.Prioridad.EQUILIBRADA.pesos))
+    mejor = datos.provincias(proyecto).iloc[0]
+    return mejor["provincia"], f"{mejor['nota']:.1f}".replace(".", ",")
+
+
+def provincias_con_nota():
+    """El ranking de provincias que sale al abrir la app (las que tienen algún municipio con nota del modelo)."""
+    from src.cuadro_mandos import datos
+    proyecto = datos.Proyecto(20, 10, c.Refrigeracion.EVAPORATIVA, datos.pesos_como_tupla(c.Prioridad.EQUILIBRADA.pesos))
+    return datos.provincias(proyecto)
 
 
 def arrancar():
@@ -51,7 +69,7 @@ def test_pulsar_una_provincia_abre_su_tarjeta_y_cerrarla():
     assert not at.exception
     assert at.session_state[estado.PROVINCIA] is not None
     assert "Por qué saca esta nota" in texto(at)
-    assert re.search(r"\d+\.\d{4}, -?\d+\.\d{4}", texto(at))         # coordenadas para copiar
+    assert re.search(r"\d+\.\d{4,5}, -?\d+\.\d{4,5}", texto(at))     # coordenadas para copiar (5 decimales si es un polígono)
     assert not at.get("code")                                     # sin st.code: congelaba la página al abrirla
     at.button(key="cerrar").click().run()
     assert at.session_state[estado.PROVINCIA] is None
@@ -88,11 +106,12 @@ def filas_ranking(at):
     return [b for b in at.button if b.key and b.key.startswith("boton_r_")]
 
 
-def test_ranking_con_las_52_provincias_y_descarga_csv():
+def test_ranking_con_las_provincias_con_nota_y_descarga_csv():
     at = arrancar()
     at.button_group(key=estado.PANTALLA).set_value(estado.Pantalla.RANKING).run()
     assert not at.exception
-    assert len(filas_ranking(at)) == 52
+    # Con el modelo de Olalla, Ceuta y Melilla no tienen ningún municipio con nota: salen 50 de 52
+    assert len(filas_ranking(at)) == len(provincias_con_nota())
     assert at.get("download_button")
 
 
@@ -108,7 +127,9 @@ def test_pulsar_una_fila_del_ranking_la_abre_en_el_mapa():
 def test_el_mapa_de_espana_escribe_el_nombre_y_la_nota_de_cada_provincia():
     at = arrancar()
     mapa_json = at.get("deck_gl_json_chart")[0].proto.json
-    assert '"texto":"Burgos"' in mapa_json and '"texto":"10,0"' in mapa_json   # nombre y, debajo, su nota
+    from src.cuadro_mandos.mapa import NOMBRE_CORTO
+    provincia, nota = numero_1()
+    assert f'"texto":"{NOMBRE_CORTO.get(provincia, provincia)}"' in mapa_json and f'"texto":"{nota}"' in mapa_json
     assert "recuadro_canarias" in mapa_json and "mejor_insignia" in mapa_json  # Canarias en su recuadro; la n.º 1, señalada
     assert not [b for b in at.button if b.key == "ir_a_canarias"]
 
@@ -153,13 +174,13 @@ def _con_el_color_del_numero_1(filas):
 
 def test_el_numero_1_es_el_unico_con_el_amarillo_mas_fuerte():
     at = arrancar()
-    assert _con_el_color_del_numero_1(_capa(at, "provincias")["data"]) == {"Burgos"}
+    assert _con_el_color_del_numero_1(_capa(at, "provincias")["data"]) == {numero_1()[0]}
 
 
 def test_los_de_un_mismo_color_no_son_iguales_sino_un_degradado():
     at = arrancar()
     muy = [f["color"] for f in _capa(at, "provincias")["data"] if "Muy recomendable" in f["linea1"]]
-    assert len({tuple(color) for color in muy}) > 5                     # no todo el amarillo es el mismo
+    assert len(muy) > 1 and len({tuple(color) for color in muy}) > 1   # no todo el amarillo es el mismo
     filas_pulsables(at)[0].click().run()
     municipios = _capa(at, "municipios")["data"]
     assert len({tuple(f["color"]) for f in municipios}) > 10              # dentro de la provincia, también
@@ -262,7 +283,8 @@ def test_el_menu_va_por_pasos_y_se_puede_restablecer():
 
 def test_el_menu_ensena_en_vivo_el_mejor_sitio_con_lo_elegido():
     at = arrancar()
-    assert "El mejor sitio para tu centro de datos" in texto(at) and "Valle de Tobalina" in texto(at)
+    mejor = provincias_con_nota().iloc[0]["municipio_recomendado"]
+    assert "El mejor sitio para tu centro de datos" in texto(at) and mejor in texto(at)
 
 
 def test_el_menu_es_un_asistente_paso_a_paso():
@@ -280,45 +302,47 @@ def test_el_menu_es_un_asistente_paso_a_paso():
     assert at.session_state["paso_menu"] == 2
 
 
-def test_el_modo_real_sin_modelos_dice_que_falta_y_no_inventa_notas():
-    from src.cuadro_mandos import datos
+def test_el_modo_real_sin_modelos_dice_que_falta_y_no_inventa_notas(monkeypatch):
+    from src.cuadro_mandos import datos, modelos_reales
+    # El índice ya está conectado (modelo de Olalla): aquí se desconecta para ver cómo avisa la app
+    monkeypatch.setattr(modelos_reales, "nota_viabilidad", modelos_reales._sin_conectar)
     at = arrancar()
     at.button_group(key="fuente_datos").set_value(datos.Fuente.REAL).run()
     assert not at.exception
-    assert "Índice de viabilidad" in texto(at) and "#56" in texto(at) and "#61" in texto(at)   # qué falta y su issue
+    assert "Índice de viabilidad" in texto(at)                                                  # qué falta
+    assert not re.search(r"#\d{2}\b", texto(at))                                               # sin números de issue
     mapa_json = at.get("deck_gl_json_chart")[0].proto.json
-    assert '"texto":"10,0"' not in mapa_json and "provincias_sin_notas" in mapa_json          # España en gris, sin notas
+    assert "provincias_sin_notas" in mapa_json                                               # España en gris, sin notas
     at.button(key="ver_vista_previa").click().run()                                         # y se vuelve a la vista previa
-    assert at.session_state["fuente_datos"] is datos.Fuente.PREVIA and '"texto":"10,0"' in at.get("deck_gl_json_chart")[0].proto.json
+    assert at.session_state["fuente_datos"] is datos.Fuente.PREVIA
+    assert "provincias_sin_notas" not in at.get("deck_gl_json_chart")[0].proto.json          # con las notas del modelo
 
 
-def test_al_conectar_los_modelos_el_modo_real_da_las_mismas_tablas(monkeypatch):
-    """El contrato del modo Real: con los dos modelos necesarios conectados (aquí, uno de prueba que hace lo
-    mismo que la vista previa), salen las mismas columnas y notas, así que el mapa funciona sin tocar nada."""
+def test_vista_previa_y_modo_real_dan_las_mismas_notas_y_el_mismo_ranking():
+    """Las dos vistas usan el modelo de Olalla: mismas columnas, mismas notas y misma provincia n.º 1. Solo
+    cambian los costes (provisionales en la vista previa; del simulador en el modo Real)."""
     import dataclasses
     from src.cuadro_mandos import datos
     from src.cuadro_mandos import modelos_reales
     from src.cuadro_mandos.datos import c
-    monkeypatch.setattr(modelos_reales, "nota_viabilidad", lambda municipios, pesos: c.calcular_nota(municipios, pesos))
-    monkeypatch.setattr(modelos_reales, "consumos", lambda municipios, p: c.estimar_costes(
-        municipios, p.inversion_meur, p.anios, p.refrigeracion)[list(modelos_reales.COLUMNAS_CONSUMOS)])
     previa = datos.Proyecto(20, 10, c.Refrigeracion.EVAPORATIVA, datos.pesos_como_tupla(c.Prioridad.EQUILIBRADA.pesos))
     real = dataclasses.replace(previa, fuente=datos.Fuente.REAL)
     assert modelos_reales.conectado(modelos_reales.INDICE) and not modelos_reales.conectado(modelos_reales.SIMULADOR)
     tabla_real, tabla_previa = modelos_reales.municipios(real), datos.municipios(previa)
     assert set(tabla_previa.columns) <= set(tabla_real.columns)
     assert tabla_real["nota"].equals(tabla_previa["nota"])
-    assert c.ranking_provincias(tabla_real)["provincia"].iloc[0] == "Burgos"
+    assert datos.provincias(real)["provincia"].iloc[0] == datos.provincias(previa)["provincia"].iloc[0]
 
 
-def test_datos_y_apariencia_van_escondidos_en_el_menu_de_perfil():
-    from src.cuadro_mandos import datos
+def test_datos_y_apariencia_van_escondidos_en_el_menu_de_perfil(monkeypatch):
+    from src.cuadro_mandos import datos, modelos_reales
+    monkeypatch.setattr(modelos_reales, "nota_viabilidad", modelos_reales._sin_conectar)   # sin leer el Data Lake
     at = arrancar()
     assert "Ajustes" in texto(at) and "Apariencia" in texto(at) and "Datos de ejemplo" in texto(at)
     at.button_group(key="fuente_datos").set_value(datos.Fuente.REAL).run()          # se siguen pudiendo elegir
     at.button_group(key=CLAVE_ESTILO).set_value(Estilo.CLARO).run()
     assert not at.exception
-    assert "0 de 5 modelos conectados" in texto(at)
+    assert "1 de 5 modelos conectados" in texto(at)          # los consumos (#61); el índice, desconectado aquí
     assert at.session_state[CLAVE_ESTILO] is Estilo.CLARO
 
 
@@ -351,21 +375,20 @@ def test_con_notas_empatadas_la_recomendacion_no_depende_del_orden_de_las_filas(
 
 
 def test_con_los_datos_reales_barajar_las_filas_no_cambia_el_ranking():
+    from src.cuadro_mandos import modelos_reales
     municipios = c.cargar_municipios()
     for prioridad in c.Prioridad:
-        tabla = c.con_nota(municipios, prioridad.pesos)
-        esperado = c.ranking_provincias(tabla)[["codigo_provincia", "codigo_ine_recomendado"]]
+        tabla = modelos_reales.con_nota_del_modelo(municipios, prioridad.pesos)
+        esperado = modelos_reales.ranking_provincias(tabla)[["codigo_provincia", "codigo_ine_recomendado"]]
         for semilla in range(3):
-            barajado = c.ranking_provincias(tabla.sample(frac=1, random_state=semilla))
+            barajado = modelos_reales.ranking_provincias(tabla.sample(frac=1, random_state=semilla))
             assert barajado[["codigo_provincia", "codigo_ine_recomendado"]].equals(esperado), prioridad
 
 
 def test_los_municipios_de_una_provincia_van_por_nota_y_a_igual_nota_por_codigo():
     from src.cuadro_mandos import datos
     proyecto = datos.Proyecto(20, 10, c.Refrigeracion.EVAPORATIVA, datos.pesos_como_tupla(c.Prioridad.EQUILIBRADA.pesos))
-    tabla = datos.municipios_de(proyecto, "05")                    # Ávila: sus dos mejores sitios aptos empatan
-    aptos = tabla[tabla["apto"]]
-    assert aptos["nota"].iloc[0] == aptos["nota"].iloc[1] and aptos["codigo_ine"].iloc[0] < aptos["codigo_ine"].iloc[1]
+    tabla = datos.municipios_de(proyecto, "05")                    # Ávila
     assert list(tabla["codigo_ine"]) == list(tabla.sort_values(["nota", "codigo_ine"],
                                                                ascending=[False, True])["codigo_ine"])
 
@@ -388,12 +411,15 @@ def test_ceuta_y_melilla_avisan_de_que_no_tienen_datos_de_energia():
     at.session_state[estado.PROVINCIA] = "51"
     at.run()
     assert not at.exception
-    assert "Energía: no hay datos de este municipio" in texto(at)
+    # Con el modelo de Olalla Ceuta no tiene nota: no hay ficha, se vuelve a España y se avisa
+    assert at.session_state[estado.PROVINCIA] is None
+    assert any("no tiene nota" in t.value for t in at.toast)
 
 
-def test_las_coordenadas_dicen_que_son_el_punto_de_referencia_del_municipio():
+def test_las_coordenadas_dicen_que_punto_son():
     assert c.coordenadas_texto(40.4168, -3.7038) == "40.4168, -3.7038"   # 4 decimales, como el dato de origen
+    sin_poligono = pd.Series({"latitud": 40.4168, "longitud": -3.7038})
+    assert c.coordenadas_del_sitio(sin_poligono)[3].startswith("Punto de referencia del municipio")
     at = arrancar()
     filas_pulsables(at)[1].click().run()
-    assert "Punto de referencia del municipio" in texto(at)
-    assert not re.search(r"\d+\.\d{5}", texto(at))
+    assert "Polígono industrial" in texto(at) or "Punto de referencia del municipio" in texto(at)

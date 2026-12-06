@@ -9,10 +9,21 @@ from src.simulador import (
     NO_DETERMINABLE,
     NO_DISPONIBLE,
     Hipotesis,
+    HipotesisFinancieras,
     agua_refrigeracion_m3,
     calcular_balance,
+    cargar_finanzas,
     cargar_hipotesis,
     comprobar_declarado,
+    comprobar_presupuesto,
+    evaluar_inversion,
+    ordenar_escenarios,
+    payback,
+    roi,
+    sensibilidad,
+    tasa_real,
+    tir,
+    van,
     emisiones_indirectas_tco2,
     energia_ti_mwh,
     energia_total_mwh,
@@ -229,3 +240,225 @@ def test_falta_la_seccion_simulador(tmp_path):
 
     with pytest.raises(ValueError, match="simulador"):
         cargar_hipotesis(ruta)
+
+
+# ---------------- Indicadores financieros (issue #62) ----------------
+# Las cifras de estos tests son números de prueba para comprobar las fórmulas, no datos reales.
+
+def test_roi_del_ejemplo_de_la_issue_es_20_por_ciento():
+    # Inversión 100 y +60 dos años: (120 − 100) / 100 = 0,20
+    assert roi([-100, 60, 60]) == pytest.approx(0.20)
+
+
+def test_van_coincide_con_el_calculo_a_mano():
+    # −100 + 60 / 1,1 + 60 / 1,1² = −100 + 54,5455 + 49,5868 = 4,1322
+    assert van([-100, 60, 60], 0.10) == pytest.approx(4.132231, abs=1e-6)
+    # Ejemplo clásico: −1.000 + 300/1,1 + 400/1,1² + 500/1,1³ = −21,04
+    assert van([-1000, 300, 400, 500], 0.10) == pytest.approx(-21.0368, abs=1e-4)
+
+
+def test_van_con_tasa_cero_es_la_suma_de_los_flujos():
+    assert van([-100, 60, 60], 0) == pytest.approx(20)
+
+
+def test_tir_hace_el_van_cero():
+    # 60x + 60x² = 100 con x = 1/(1+TIR) -> x = 0,8844 -> TIR = 13,07 %
+    valor, motivo = tir([-100, 60, 60])
+    assert motivo is None
+    assert valor == pytest.approx(0.130662, abs=1e-6)
+    assert van([-100, 60, 60], valor) == pytest.approx(0, abs=1e-6)
+
+
+def test_tir_no_existe_si_los_flujos_no_cambian_de_signo():
+    valor, motivo = tir([-100, -10, -10])
+    assert valor is None
+    assert "no existe" in motivo
+
+
+def test_tir_ambigua_con_varios_cambios_de_signo():
+    # −100 + 230/(1+r) − 132/(1+r)² = 0 tiene dos soluciones: 10 % y 20 %
+    assert van([-100, 230, -132], 0.10) == pytest.approx(0, abs=1e-9)
+    assert van([-100, 230, -132], 0.20) == pytest.approx(0, abs=1e-9)
+    valor, motivo = tir([-100, 230, -132])
+    assert valor is None
+    assert "ambigua" in motivo
+
+
+def test_payback_interpola_dentro_del_anio():
+    # Tras el año 1 faltan 40; el año 2 entran 60 -> 1 + 40/60 = 1,67 años
+    anios, motivo = payback([-100, 60, 60])
+    assert motivo is None
+    assert anios == pytest.approx(1 + 40 / 60)
+
+
+def test_sin_payback_si_nunca_se_recupera_la_inversion():
+    anios, motivo = payback([-100, 10, 10])
+    assert anios is None
+    assert "No se recupera" in motivo
+
+
+@pytest.mark.parametrize("tasa", [-1, -2, math.nan, math.inf, True, "0.05"])
+def test_tasa_de_descuento_no_valida_da_error_claro(tasa):
+    with pytest.raises((ValueError, TypeError), match="tasa_descuento"):
+        van([-100, 60, 60], tasa)
+
+
+@pytest.mark.parametrize("horizonte", [0, -5, 2.5, True, "10"])
+def test_horizonte_no_valido_da_error_claro(horizonte):
+    with pytest.raises((ValueError, TypeError), match="horizonte_anios"):
+        HipotesisFinancieras(horizonte_anios=horizonte)
+
+
+def test_flujo_inicial_debe_ser_la_inversion_negativa():
+    with pytest.raises(ValueError, match="año 0"):
+        roi([100, 60, 60])
+
+
+def test_tasa_real_con_la_ecuacion_de_fisher():
+    # (1 + 0,05) / (1 + 0,02) − 1 = 2,94 %
+    assert tasa_real(0.05, 0.02) == pytest.approx(1.05 / 1.02 - 1)
+
+
+def finanzas_basicas(**cambios):
+    """Hipótesis de prueba para el CPD de 1 MW (cuentas fáciles de hacer a mano)."""
+    parametros = dict(horizonte_anios=10, tasa_descuento=0.0, precio_electricidad_eur_mwh=100,
+                      precio_agua_eur_m3=2, coste_persona_eur_anio=50000, mantenimiento_pct_inversion=1,
+                      ocupacion=1.0, precio_alquiler_eur_kw_mes=300)
+    parametros.update(cambios)
+    return HipotesisFinancieras(**parametros)
+
+
+def cpd_financiero(**cambios):
+    parametros = dict(personal=2, inversion_inicial_eur=10_000_000)
+    parametros.update(cambios)
+    return cpd_basico(**parametros)
+
+
+def test_costes_y_flujos_coinciden_con_el_calculo_a_mano():
+    cpd = cpd_financiero()
+    balance = calcular_balance(cpd, Hipotesis(utilizacion=1.0))
+
+    resultado = evaluar_inversion(cpd, balance, finanzas_basicas())
+
+    anio = resultado.tabla_anual.iloc[0]
+    assert anio["ingresos_eur"] == pytest.approx(1000 * 1.0 * 300 * 12)          # 3.600.000
+    assert anio["coste_electricidad_eur"] == pytest.approx(13140 * 100)          # 1.314.000
+    assert anio["coste_agua_eur"] == pytest.approx(10512 * 2)                    # 21.024
+    assert anio["coste_personal_eur"] == pytest.approx(2 * 50000)                # 100.000
+    assert anio["coste_mantenimiento_eur"] == pytest.approx(10_000_000 * 0.01)   # 100.000
+    assert anio["flujo_neto_eur"] == pytest.approx(2_064_976)
+    assert resultado.flujos_eur[0] == -10_000_000
+    assert len(resultado.flujos_eur) == 11
+    assert resultado.van_eur == pytest.approx(10 * 2_064_976 - 10_000_000)       # tasa 0
+    assert resultado.roi == pytest.approx(1.064976)
+    assert resultado.payback_anios == pytest.approx(4 + (10_000_000 - 4 * 2_064_976) / 2_064_976)
+    assert resultado.hipotesis["precio_agua_eur_m3"] == 2
+
+
+def test_falta_un_precio_da_error_que_lo_nombra():
+    cpd = cpd_financiero()
+    balance = calcular_balance(cpd, Hipotesis(utilizacion=1.0))
+
+    with pytest.raises(ValueError, match="precio_electricidad_eur_mwh"):
+        evaluar_inversion(cpd, balance, finanzas_basicas(precio_electricidad_eur_mwh=None))
+
+
+def test_precio_por_anio_de_la_prevision():
+    cpd = cpd_financiero()
+    balance = calcular_balance(cpd, Hipotesis(utilizacion=1.0))
+    precios = [100, 110] + [100] * 8
+
+    resultado = evaluar_inversion(cpd, balance, finanzas_basicas(precio_electricidad_eur_mwh=precios))
+
+    assert resultado.tabla_anual.loc[1, "coste_electricidad_eur"] == pytest.approx(13140 * 110)
+
+
+def test_lista_de_precios_con_otra_longitud_da_error():
+    with pytest.raises(ValueError, match="horizonte"):
+        finanzas_basicas(precio_electricidad_eur_mwh=[100, 110])
+
+
+def test_horizonte_mayor_que_la_vida_util_da_error():
+    cpd = cpd_financiero(vida_util_anios=5)
+    balance = calcular_balance(cpd, Hipotesis(utilizacion=1.0))
+
+    with pytest.raises(ValueError, match="vida útil"):
+        evaluar_inversion(cpd, balance, finanzas_basicas())
+
+
+def test_escenario_sin_payback_lo_dice_en_los_avisos():
+    cpd = cpd_financiero()
+    balance = calcular_balance(cpd, Hipotesis(utilizacion=1.0))
+
+    resultado = evaluar_inversion(cpd, balance, finanzas_basicas(precio_alquiler_eur_kw_mes=100))
+
+    assert resultado.payback_anios is None
+    assert resultado.motivo_payback in resultado.avisos
+
+
+def test_presupuesto_fuera_de_rango_da_aviso():
+    cpd = cpd_financiero()                                   # 10 M€ / 1 MW = 10 M€/MW
+    assert comprobar_presupuesto(cpd, (5, 20)) is None
+    assert "fuera del rango" in comprobar_presupuesto(cpd, (1, 2))
+    assert "rango_inversion_meur_mw" in comprobar_presupuesto(cpd, None)
+
+
+def test_sensibilidad_a_precio_y_utilizacion():
+    cpd = cpd_financiero()
+
+    tabla = sensibilidad(cpd, Hipotesis(utilizacion=1.0), finanzas_basicas(), [50, 100, 150], [0.5, 1.0])
+
+    assert len(tabla) == 6
+    for _, grupo in tabla.groupby("utilizacion"):
+        assert grupo["van_eur"].is_monotonic_decreasing              # luz más cara -> menos VAN
+    van_media = tabla.query("precio_electricidad_eur_mwh == 100").set_index("utilizacion")["van_eur"]
+    assert van_media[0.5] > van_media[1.0]                            # más consumo -> menos VAN
+
+
+def test_ordenar_escenarios_por_van():
+    cpd = cpd_financiero()
+    balance = calcular_balance(cpd, Hipotesis(utilizacion=1.0))
+    barato = evaluar_inversion(cpd, balance, finanzas_basicas(precio_electricidad_eur_mwh=50))
+    caro = evaluar_inversion(cpd, balance, finanzas_basicas(precio_electricidad_eur_mwh=150))
+
+    ranking = ordenar_escenarios({"caro": caro, "barato": barato})
+
+    assert ranking["escenario"].tolist() == ["barato", "caro"]
+    assert ranking["puesto"].tolist() == [1, 2]
+
+
+def test_escenarios_con_distinto_horizonte_no_se_comparan():
+    cpd = cpd_financiero()
+    balance = calcular_balance(cpd, Hipotesis(utilizacion=1.0))
+    a = evaluar_inversion(cpd, balance, finanzas_basicas())
+    b = evaluar_inversion(cpd, balance, finanzas_basicas(horizonte_anios=5))
+
+    with pytest.raises(ValueError, match="no son comparables"):
+        ordenar_escenarios({"a": a, "b": b})
+
+
+def test_cargar_finanzas_de_la_configuracion(tmp_path):
+    ruta = tmp_path / "config.yaml"
+    ruta.write_text(
+        """
+finanzas:
+  horizonte_anios: 3
+  tasa_descuento: 0.05
+  precio_electricidad_eur_mwh: [80, 90, 100]
+  precio_agua_eur_m3: null
+""",
+        encoding="utf-8",
+    )
+
+    finanzas = cargar_finanzas(ruta)
+
+    assert finanzas.precio_electricidad_eur_mwh == (80, 90, 100)
+    assert "precio_agua_eur_m3" in finanzas.faltan()
+
+
+def test_falta_la_seccion_finanzas(tmp_path):
+    ruta = tmp_path / "config.yaml"
+    ruta.write_text("semilla: 42\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="finanzas"):
+        cargar_finanzas(ruta)

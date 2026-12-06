@@ -149,8 +149,36 @@ ficha del municipio recomendado (o del que se pulse en el mapa):
   abrirlas en Google Maps;
 - avisos: por qué no es apto, qué dimensiones no tienen datos y qué datos son estimados;
 - **por qué saca esta nota**: lo que aporta cada dimensión con los pesos elegidos;
-- **tu centro de datos aquí**: potencia y coste de la luz y el agua en los años elegidos;
+- **tu centro de datos aquí**: potencia, coste de la luz y el agua en los años elegidos y al año, y
+  empleo directo;
+- **cuánto pesa sobre el municipio**, **red eléctrica y agua**, **entorno** y **demanda de luz** de
+  su comunidad (ver abajo);
 - los tres mejores sitios de la provincia.
+
+#### Las preguntas del enunciado, en la ficha
+
+El enunciado pide que el simulador responda a unas preguntas. La ficha no las escribe, pero cada
+bloque contesta a una (`modelos_reales.ficha_del_municipio` y `tarjetas._tu_cpd`):
+
+| Pregunta del enunciado | Bloque de la ficha | De dónde sale |
+|---|---|---|
+| ¿Qué impacto tendría el CPD sobre el consumo de energía y agua del municipio? | Cuánto pesa sobre el municipio | balance del simulador ÷ `demanda_mwh_estimada`; agua ÷ (`suministro_total_l_hab_dia` × población × 365) |
+| ¿Hay capacidad en la red eléctrica? | Red eléctrica y agua | MW de TI × PUE frente a los MW libres del nudo de REE con capacidad más cercano (`red_electrica_municipios`) |
+| ¿Hay agua suficiente y a qué precio? | Red eléctrica y agua | coste del m³ y pérdidas de la red (`agua_suministro_municipios`) |
+| ¿Cuánto costaría operar? | Tu centro de datos aquí | coste de luz y agua del proyecto, en total y al año |
+| ¿Cuánta agua necesita para refrigerarse? | Tu centro de datos aquí | agua del balance del simulador (WUE de la refrigeración elegida), en m³ al año y al día, comparada con lo que gastan los habitantes del municipio y con la refrigeración que menos agua usa |
+| ¿Qué impacto ambiental tendría? | Entorno | % renovable de la comunidad, CO₂ de la luz comprada (factor de emisión del simulador), riesgo ambiental y espacio protegido más cercano |
+| ¿Cómo evolucionará la demanda? | Demanda de luz en la comunidad | previsión anual del modelo elegido en `data/gold/previsiones.parquet`; tramo continuo = comprobado con datos reales, discontinuo = extrapolado |
+| ¿Es rentable? | pendiente (VAN, TIR, recuperación) | faltan las hipótesis financieras de `config.yaml` |
+
+Cada bloque lleva debajo del título una línea que dice **qué mide** y, al final, una frase con una
+bombilla que explica **qué significa** el dato en lenguaje llano (`modelos_reales.explicaciones`). Para
+el peso sobre el municipio se usan unos umbrales orientativos (`PESO_POCO` = 10 % y `PESO_MUCHO` = 50 %):
+son un **supuesto** para leer la cifra, no salen de ninguna norma.
+
+Lo que todavía no sale: los **embalses de la cuenca** del municipio (no hay ninguna tabla que diga a
+qué cuenca hidrográfica pertenece cada municipio) y la rentabilidad. Si falta un archivo del lago,
+su bloque dice «sin datos» en vez de inventarse la cifra.
 
 ### Ranking
 
@@ -181,17 +209,17 @@ llegan con el simulador económico (#62).
 
 ## Vista previa y modo Real
 
-- **Vista previa** (por defecto): la nota y los costes provisionales de arriba.
+- **Vista previa** (por defecto): la nota del modelo de Olalla y los costes provisionales.
 - **Real**: lo que den los modelos del proyecto. Se conectan en
   `src/cuadro_mandos/modelos_reales.py`, una función por modelo:
 
-  | Modelo | Issue | Función | ¿Hace falta para el mapa? |
-  |---|---|---|---|
-  | Índice de viabilidad | #56 | `nota_viabilidad` | Sí |
-  | Energía, agua e impacto del CPD | #61 | `consumos` | Sí |
-  | Clasificador con los CPD existentes | #59 | `probabilidad_cpd` | No |
-  | Simulador económico | #62 | `economia` | No |
-  | Previsiones a 10 años | #60 | `previsiones` | No |
+  | Modelo | Issue | Función | ¿Hace falta para el mapa? | Estado |
+  |---|---|---|---|---|
+  | Índice de viabilidad | #56 | `nota_viabilidad` | Sí | **Conectado**: modelo de Olalla (`src/modelos/viabilidad_olalla.py`) |
+  | Energía, agua e impacto del CPD | #61 | `consumos` | Sí | **Conectado**: `calcular_balance` de `src/simulador.py` |
+  | Clasificador con los CPD existentes | #59 | `probabilidad_cpd` | No | Pendiente |
+  | Simulador económico | #62 | `economia` | No | Pendiente: faltan las hipótesis de la sección `finanzas` |
+  | Previsiones a 10 años | #60 | `previsiones` | No | Pendiente |
 
 Mientras una función lleve el decorador `@pendiente`, la app sabe que ese modelo falta. Si falta
 uno necesario, el modo Real enseña España en gris, sin notas, con la lista de modelos y su
@@ -201,6 +229,41 @@ Para conectar un modelo hay que quitar `@pendiente` de su función y devolver lo
 docstring. Cuando estén los dos necesarios, el mapa, las fichas y el ranking salen con los datos
 reales sin tocar nada más. El test
 `test_al_conectar_los_modelos_el_modo_real_da_las_mismas_tablas` comprueba ese contrato.
+
+### La nota del mapa: el modelo de Olalla
+
+Las **dos vistas** (Vista previa y Real) ponen la nota y el ranking con el modelo de Olalla,
+igual que `python -m src.modelos.viabilidad_olalla`. Antes, la vista previa usaba una nota
+provisional del prototipo (percentiles, huecos con un 5, pesos de `pesos_score` y el mejor
+municipio apto de cada provincia), que daba otro ranking (Burgos el primero). Esa nota ya no
+se usa en la app: `contrato.calcular_nota` solo queda para los tests de desempates.
+
+Lo único que cambia entre las dos vistas son los **costes**: provisionales en la vista previa
+(`contrato.estimar_costes`) y del simulador en el modo Real (`modelos_reales.consumos`).
+
+Cómo se usa el modelo (`modelos_reales.con_nota_del_modelo` y `modelos_reales.ranking_provincias`):
+
+- **Nota**: `viabilidad_olalla.calcular` (logaritmo, winsorización, escala mín-máx y nota de 1 a
+  10). Si se deja la prioridad «Equilibrada», se usan los pesos del modelo (sección
+  `viabilidad_olalla.pesos` de `config.yaml`), no `pesos_score`. Los demás perfiles son iguales
+  en los dos sitios.
+- **Municipios sin nota** («datos insuficientes» o «descartado»): quedan como no aptos, en gris
+  y fuera del ranking, con el motivo del modelo en la tarjeta. El mapa necesita un número, así
+  que su nota se guarda como 0, pero no es una nota.
+- **Dimensiones sin datos**: no cuentan en la nota (su peso se reparte entre las demás). La
+  tarjeta lo dice y su barra sale con «—».
+- **Provincia**: el municipio recomendado es el de mejor nota **con suelo industrial**; si no hay
+  ninguno, el de mejor nota (`modelos_reales.ranking_provincias`, la misma regla que
+  `viabilidad_olalla.por_provincia`).
+- **Consumos**: la energía y el agua salen de `calcular_balance` (issue #61) con la potencia que
+  da la inversión y el PUE y WUE de la refrigeración elegida. El coste usa el precio medio de la
+  luz y del agua de cada municipio.
+
+Las dos vistas necesitan los datos del modelo (`data/gold/tabla_integrada.parquet` y las tablas de
+`data/silver/` que lee `viabilidad_olalla.cargar_tabla`). La primera vez tarda unos segundos.
+
+Tests: `tests/test_modelos_reales.py`. El último compara la provincia n.º 1 del modo Real con
+la de `viabilidad_olalla.por_provincia` y se salta si faltan los datos.
 
 ## Organización del código
 

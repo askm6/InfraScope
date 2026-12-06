@@ -71,6 +71,14 @@ def _texto_nota(nota):
     return f"{nota:.1f}".replace(".", ",")
 
 
+def _texto_descarte(motivo):
+    """Texto de un municipio sin nota: espacio protegido o, en modo Real, el motivo del modelo de Olalla
+    (por ejemplo, «Faltan datos de: energia»)."""
+    if not isinstance(motivo, str) or "protegido" in motivo:
+        return "Descartado: espacio protegido"
+    return f"Sin nota: {motivo}"
+
+
 # ---------------- España ----------------
 
 def _datos_provincias(poligonos, ranking, estilo, elegida):
@@ -80,14 +88,20 @@ def _datos_provincias(poligonos, ranking, estilo, elegida):
     # de ningún municipio, como las comunidades de tierra, que si no se verían como agujeros). La mejor, con el
     # amarillo más fuerte
     mejor = ranking.iloc[0]["codigo_provincia"]
-    color = [estilo.color_relleno(n, oro=codigo == mejor) if elegida is None else
-             list(estilo.paleta.zocalo if codigo == elegida else estilo.paleta.vecina)
-             for n, codigo in zip(tabla["nota"], tabla["codigo_provincia"])]
+    # Una provincia sin ningún municipio con nota (con el modelo de Olalla, p. ej. Ceuta y Melilla, que no
+    # tienen datos de energía) no está en el ranking: se pinta en gris y se dice por qué, sin inventar nota
+    sin_nota = tabla["nota"].isna()
+    nombres = c.cargar_municipios().drop_duplicates("codigo_provincia").set_index("codigo_provincia")["provincia"]
+    color = [(estilo.color_relleno(n, apto=not vacia, oro=codigo == mejor) if elegida is None else
+              list(estilo.paleta.zocalo if codigo == elegida else estilo.paleta.vecina))
+             for n, codigo, vacia in zip(tabla["nota"], tabla["codigo_provincia"], sin_nota)]
     return tabla.assign(
         color=color,
-        titulo=tabla["provincia"],
-        linea1=[f"Nota {_texto_nota(n)} · {c.Semaforo[s].etiqueta}" for n, s in zip(tabla["nota"], tabla["semaforo"])],
-        linea2="Mejor sitio: " + tabla["municipio_recomendado"])
+        titulo=tabla["provincia"].fillna(tabla["codigo_provincia"].map(nombres)),
+        linea1=["Sin nota: ningún municipio tiene datos suficientes" if vacia else
+                f"Nota {_texto_nota(n)} · {c.Semaforo[s].etiqueta}"
+                for n, s, vacia in zip(tabla["nota"], tabla["semaforo"], sin_nota)],
+        linea2=("Mejor sitio: " + tabla["municipio_recomendado"]).fillna(""))
 
 
 def capa_provincias(poligonos, ranking, estilo, elegida):
@@ -305,12 +319,16 @@ def capa_vecinas(ranking, puntos, elegida, estilo):
 
 def _capa_municipios(tabla, contornos, estilo):
     """Los municipios, planos, con el color de su nota (el mismo degradado que las provincias en España)."""
-    datos = contornos.merge(tabla[["codigo_ine", "municipio", "nota", "apto", "ranking"]], on="codigo_ine")
+    columnas_tabla = ["codigo_ine", "municipio", "nota", "apto", "ranking"]
+    if "motivo_descarte" in tabla:
+        columnas_tabla.append("motivo_descarte")
+    datos = contornos.merge(tabla[columnas_tabla], on="codigo_ine")
+    motivos = datos["motivo_descarte"] if "motivo_descarte" in datos else [None] * len(datos)
     datos = datos.assign(
         color=[estilo.color_relleno(n, a) for n, a in zip(datos["nota"], datos["apto"])],
         titulo=datos["municipio"],
-        linea1=[f"Nota {_texto_nota(n)} · {c.Semaforo.de_nota(n).etiqueta}" if a else "Descartado: espacio protegido"
-                for n, a in zip(datos["nota"], datos["apto"])],
+        linea1=[f"Nota {_texto_nota(n)} · {c.Semaforo.de_nota(n).etiqueta}" if a else _texto_descarte(m)
+                for n, a, m in zip(datos["nota"], datos["apto"], motivos)],
         linea2=[f"Puesto {_miles(r)} de España · pulsa para verlo" if a else "Pulsa para verlo en la tarjeta"
                 for r, a in zip(datos["ranking"], datos["apto"])])
     columnas = ["codigo_ine", "contorno", "color", "titulo", "linea1", "linea2"]

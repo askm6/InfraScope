@@ -19,10 +19,9 @@ RAIZ = Path(__file__).resolve().parents[2]
 DATOS = RAIZ / "data" / "gold" / "cuadro_mandos"      # lo genera preparar_datos.py (no se sube a GitHub)
 CONFIG = RAIZ / "config" / "config.yaml"
 
-AVISO_PROVISIONAL = ("Puntuación provisional para el prototipo: la nota definitiva llega con el "
-                     "índice de viabilidad (issue #40) y el clasificador (issue #41).")
+AVISO_PROVISIONAL = "Puntuación provisional para el prototipo."
 AVISO_COSTES = ("Estimación provisional de energía y agua. El simulador completo (VAN, TIR, ROI y "
-                "años para recuperar la inversión) llega con la issue #43.")
+                "años para recuperar la inversión) todavía no está disponible.")
 
 # Canarias se dibuja más cerca de la península (solo en el dibujo: las coordenadas reales no cambian)
 PROVINCIAS_CANARIAS = {"35", "38"}
@@ -243,8 +242,15 @@ def desglose(fila, pesos):
 
 def dimensiones_sin_datos(fila):
     """Avisos de las dimensiones en las que un municipio no tiene ningún indicador (por ejemplo, Ceuta y
-    Melilla no tienen datos de energía): preparar_datos.py les pone un 5, que no es ni bueno ni malo."""
+    Melilla no tienen datos de energía): preparar_datos.py les pone un 5, que no es ni bueno ni malo. En modo
+    Real (nota del modelo de Olalla) esa dimensión no cuenta y su peso se reparte entre las demás."""
     avisos = []
+    if fila.get("fuente_nota") == "viabilidad_olalla":       # modo Real: el modelo de Olalla no usa ese 5
+        for d in Dimension:
+            if pd.isna(fila.get(d.columna)):
+                avisos.append(f"{d.etiqueta}: no hay datos de este municipio, así que no cuenta en la nota "
+                              "(su peso se reparte entre las demás)")
+        return avisos
     for clave, indicadores in cargar_metadatos()["dimensiones"].items():
         valores = [fila[i["columna"]] for i in indicadores if i["columna"] in fila.index]
         if valores and all(pd.isna(v) for v in valores):
@@ -290,7 +296,22 @@ def enlace_google_maps(latitud, longitud):
     return f"https://www.google.com/maps?q={latitud:.5f},{longitud:.5f}"
 
 
-def coordenadas_texto(latitud, longitud):
+def coordenadas_texto(latitud, longitud, decimales=4):
     """Con 4 decimales, los mismos que el dato de origen (src/municipios.py): son el punto de referencia del
-    municipio, no una parcela, y un quinto decimal aparentaría una precisión de 1 m que no tienen."""
-    return f"{latitud:.4f}, {longitud:.4f}"
+    municipio, no una parcela, y un quinto decimal aparentaría una precisión de 1 m que no tienen. Las del
+    polígono industrial del modelo de Olalla van con 5, como las da el modelo."""
+    return f"{latitud:.{decimales}f}, {longitud:.{decimales}f}"
+
+
+def coordenadas_del_sitio(fila):
+    """(latitud, longitud, decimales, explicación) del sitio que se enseña: el polígono industrial que elige el
+    modelo de Olalla (viabilidad_olalla.elegir_sitio) si el municipio tiene uno; si no, el punto de referencia
+    del municipio. `fila` es una fila de municipios o del ranking de provincias."""
+    latitud, longitud = fila.get("sitio_latitud"), fila.get("sitio_longitud")
+    if latitud is not None and longitud is not None and not (pd.isna(latitud) or pd.isna(longitud)):
+        hectareas = fila.get("sitio_hectareas")
+        tamano = f", {hectareas:.1f} ha".replace(".", ",") if hectareas is not None and not pd.isna(hectareas) else ""
+        return (latitud, longitud, 5, f"Polígono industrial {fila.get('sitio_poligono')}{tamano}: el que elige el "
+                "modelo, el más cercano al nudo de REE con capacidad. No se sabe si tiene parcelas libres.")
+    return (fila["latitud"], fila["longitud"], 4,
+            "Punto de referencia del municipio, no una parcela concreta (no tiene polígono industrial registrado).")

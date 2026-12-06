@@ -91,6 +91,12 @@ def main():
         _dibujar_mapa_sin_notas(estilo, tamano)
         tarjetas.modelos_pendientes(faltan.pendientes)
         return
+    elegida = st.session_state[estado.PROVINCIA]
+    if elegida is not None and elegida not in set(tabla_provincias["codigo_provincia"]):
+        # Provincia sin ningún municipio con nota (p. ej. Ceuta o Melilla con el modelo de Olalla): no hay
+        # ficha que enseñar, así que se vuelve a España y se dice por qué
+        estado.volver_a_espana()
+        st.toast("Esa provincia no tiene nota: ningún municipio tiene datos suficientes.", icon=":material/info:")
     en_mapa = vista is estado.Pantalla.MAPA
     dibujar_mapa(proyecto, tabla_provincias, estilo, en_mapa, tamano)
     if not en_mapa:
