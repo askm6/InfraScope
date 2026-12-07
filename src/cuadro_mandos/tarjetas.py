@@ -60,7 +60,7 @@ def _ganador(mejor, proyecto):
     return (f"<div class='ganador'><div class='ganador-arriba'><span class='sello'>{ui.icono('trophy', 14)}"
             f"Mejor sitio de España</span><span class='ganador-ir'>{ui.icono('arrow_outward', 18)}</span></div>"
             f"<div class='ganador-medio'><div><b>{escape(mejor['municipio_recomendado'])}</b>"
-            f"<small>{escape(mejor['provincia'])} · {proyecto.inversion_meur:.0f} M€ durante {proyecto.anios} años</small>"
+            f"<small>{escape(mejor['provincia'])} · {proyecto.inversion_meur:.0f} M€ · recuperar en {proyecto.anios} años</small>"
             f"</div><div class='ganador-nota'>{ui.numero(mejor['nota'])}<small>/10</small></div></div></div>")
 
 
@@ -238,7 +238,7 @@ def _valor_modelo(modelo, fila, proyecto):
     valor = fila[modelo.columna]
     if pd.isna(valor):
         if modelo is ui.ModeloPendiente.RECUPERACION and pd.notna(fila.get("van_meur")):
-            return f"más de {proyecto.anios}"           # no se recupera dentro de los años del proyecto
+            return f"más de {modelos_reales.vida_util_anios()}"      # no se recupera durante la vida útil del CPD
         return "—"
     if modelo is ui.ModeloPendiente.PROBABILIDAD:
         return ui.numero(valor * 100, 0)
@@ -246,12 +246,17 @@ def _valor_modelo(modelo, fila, proyecto):
 
 
 def _lecturas_de_los_modelos(fila, proyecto):
-    """Qué significa, en lenguaje llano, el VAN (si ya está)."""
+    """Qué significa, en lenguaje llano, la recuperación y el VAN (si ya están)."""
     textos = []
+    recuperacion = fila.get("anios_recuperacion")
+    if recuperacion is not None and pd.notna(recuperacion):
+        textos.append(f"Se recupera en {ui.numero(recuperacion)} años: "
+                      + (f"dentro de tu plazo de {proyecto.anios}." if recuperacion <= proyecto.anios
+                         else f"más tarde que tu plazo de {proyecto.anios}."))
     van = fila.get("van_meur")
     if van is not None and pd.notna(van):
         textos.append("VAN positivo: la inversión compensa." if van >= 0
-                      else f"VAN negativo: en {proyecto.anios} años la inversión no compensa.")
+                      else f"VAN negativo: en {modelos_reales.vida_util_anios()} años la inversión no compensa.")
     return "".join(ui.lectura(t) for t in textos)
 
 
@@ -278,7 +283,7 @@ def _tu_cpd(fila, proyecto):
     demanda = modelos_reales.demanda_de_la_comunidad(fila.get("ccaa"))
     anual = f["coste_anual_meur"]
     ui.html(CSS_FICHA + ui.plegable("Tu centro de datos aquí", ui.rejilla([
-                ui.metrica(f"Energía y agua · {proyecto.anios} años", ui.numero(fila["coste_operativo_meur"]), "M€"),
+                ui.metrica(f"Energía y agua · {modelos_reales.vida_util_anios()} años", ui.numero(fila["coste_operativo_meur"]), "M€"),
                 ui.metrica("Al año", _sin_dato(anual, ui.numero(anual or 0, 2)), "M€"),
                 ui.metrica("Potencia", ui.numero(proyecto.potencia_mw), "MW"),
                 ui.metrica("Empleo directo · estimado", ui.numero(f["empleo_directo"], 0), "personas"),

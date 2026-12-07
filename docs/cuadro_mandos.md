@@ -2,7 +2,7 @@
 
 El cuadro de mandos es la aplicación web de InfraScope: enseña en un mapa de España **dónde
 conviene construir un centro de datos (CPD)** según lo que quiera el usuario (cuánto invierte,
-cuántos años, cómo lo enfría y qué le importa más). Está hecho con Streamlit y el mapa con
+en cuántos años quiere recuperar la inversión, cómo lo enfría y qué le importa más). Está hecho con Streamlit y el mapa con
 pydeck. Llegó con la PR #81 (issue #37) y lo completan las issues #38 (comparador, previsiones y
 datos y modelos), #63 (mapa y controles del escenario), #64 (vistas de ranking, comparación y
 modelos) y #79 (conectar los modelos).
@@ -127,7 +127,7 @@ España en el ámbar más intenso. Los colores son los mismos en modo claro y os
      con los tres criterios que más pesan.
 
   El resumen enseña el mejor sitio con lo elegido y permite volver a cualquier paso o
-  restablecer los valores de partida. En la barra solo quedan la inversión y los años.
+  restablecer los valores de partida. En la barra solo quedan la inversión y el plazo de recuperación.
 - **Círculo de perfil**: cuántos modelos del proyecto están conectados y la **apariencia** (oscuro
   o claro). La app usa siempre los modelos (modo Real): la vista previa ya no se puede elegir (#91).
 
@@ -149,7 +149,7 @@ ficha del municipio recomendado (o del que se pulse en el mapa):
   abrirlas en Google Maps;
 - avisos: por qué no es apto, qué dimensiones no tienen datos y qué datos son estimados;
 - **por qué saca esta nota**: lo que aporta cada dimensión con los pesos elegidos;
-- **tu centro de datos aquí**: potencia, coste de la luz y el agua en los años elegidos y al año, y
+- **tu centro de datos aquí**: potencia, coste de la luz y el agua durante la vida útil del CPD y al año, y
   empleo directo;
 - **cuánto pesa sobre el municipio**, **red eléctrica y agua**, **entorno** y **demanda de luz** de
   su comunidad (ver abajo);
@@ -165,11 +165,11 @@ bloque contesta a una (`modelos_reales.ficha_del_municipio` y `tarjetas._tu_cpd`
 | ¿Qué impacto tendría el CPD sobre el consumo de energía y agua del municipio? | Cuánto pesa sobre el municipio | balance del simulador ÷ `demanda_mwh_estimada`; agua ÷ (`suministro_total_l_hab_dia` × población × 365) |
 | ¿Hay capacidad en la red eléctrica? | Red eléctrica y agua | MW de TI × PUE frente a los MW libres del nudo de REE con capacidad más cercano (`red_electrica_municipios`) |
 | ¿Hay agua suficiente y a qué precio? | Red eléctrica y agua | coste del m³ y pérdidas de la red (`agua_suministro_municipios`) |
-| ¿Cuánto costaría operar? | Tu centro de datos aquí | coste de luz y agua del proyecto, en total y al año |
+| ¿Cuánto costaría operar? | Tu centro de datos aquí | coste de luz y agua durante la vida útil del CPD, en total y al año |
 | ¿Cuánta agua necesita para refrigerarse? | Tu centro de datos aquí | agua del balance del simulador (WUE de la refrigeración elegida), en m³ al año y al día, comparada con lo que gastan los habitantes del municipio y con la refrigeración que menos agua usa |
 | ¿Qué impacto ambiental tendría? | Entorno | % renovable de la comunidad, CO₂ de la luz comprada (factor de emisión del simulador), riesgo ambiental y espacio protegido más cercano |
 | ¿Cómo evolucionará la demanda? | Demanda de luz en la comunidad | previsión anual del modelo elegido en `data/gold/previsiones.parquet`; tramo continuo = comprobado con datos reales, discontinuo = extrapolado |
-| ¿Es rentable? | Tu centro de datos aquí (VAN, TIR, recuperación) | `modelos_reales.economia`: fórmulas de `src/simulador.py` con la luz y el agua al precio del municipio y las demás hipótesis de la sección `finanzas`. El VAN y la TIR suman el valor residual del CPD (valor actual de los flujos de los años de vida útil que quedan; Reglamento Delegado (UE) 480/2014, art. 18); la recuperación no. Sale «pendiente» mientras falte alguna hipótesis |
+| ¿Es rentable? | Tu centro de datos aquí (VAN, TIR, recuperación) | `modelos_reales.economia`: fórmulas de `src/simulador.py` con la luz y el agua al precio del municipio y las demás hipótesis de la sección `finanzas`. Se calculan sobre toda la vida útil del CPD (`vida_util_anios` de `config/config.yaml`); el plazo que elige el usuario no cambia ningún cálculo, solo es su objetivo: la ficha dice si los años de recuperación quedan dentro o fuera de él. Sale «pendiente» mientras falte alguna hipótesis |
 | ¿Se parece a donde ya hay CPD? | Tu centro de datos aquí (similitud con CPD reales) | `modelos_reales.probabilidad_cpd`: percentil (0-100 %) de la regresión logística de `parecido_cpd` (`src/modelos/viabilidad_olalla.py`, #87). Solo en modo Real |
 
 Cada bloque lleva debajo del título una línea que dice **qué mide** y, al final, una frase con una
@@ -228,7 +228,7 @@ Mientras no esté el modelo de consumos (#61), la app hace una estimación senci
   simulador económico son solo el alquiler de la potencia.
 - **Luz al año** = potencia × 0,7 (uso medio) × 8.760 h × PUE.
 - **Agua al año** = potencia × 0,7 × 8.760 h × WUE.
-- **Coste** = consumo × precio del municipio × años.
+- **Coste** = consumo × precio del municipio × vida útil del CPD (años).
 
 | Refrigeración | PUE | WUE (litros por kWh TI) |
 |---|---|---|
@@ -347,3 +347,11 @@ Las comprobaciones de la issue #63, con sus resultados, están en
   para los costes), y la app no usa todavía la validación compartida del CPD de `src/cpd.py`. Ver
   [evidencias/P14.md](evidencias/P14.md).
 - Quedan por hacer el comparador, las previsiones y la pestaña de datos y modelos (#38 y #64).
+
+## Plazo de recuperación
+
+El control de la barra es **«¿En cuántos años quieres recuperar la inversión?»** (`Proyecto.anios`). No es los años
+que funcionará el CPD: ese horizonte es la vida útil de `config/config.yaml` (hoy 20 años). Solo se ofrecen plazos
+razonables (`barra._plazos_posibles`): no menos que el payback más corto del simulador entre las refrigeraciones,
+redondeado hacia arriba (`modelos_reales.plazo_minimo_anios`; con la config actual, unos 8 años), ni más que la
+vida útil. El payback casi no depende de la inversión, porque ingresos y costes crecen con la potencia.

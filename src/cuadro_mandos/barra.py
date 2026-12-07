@@ -40,7 +40,16 @@ REFRIGERACION_ICONO = {c.Refrigeracion.AIRE: "air", c.Refrigeracion.EVAPORATIVA:
 # Inversión: un solo deslizador con paradas sensatas (antes iba de 5 a 1.000 M€ en línea recta y 20 M€ quedaba
 # pegado a la izquierda; además había atajos para lo mismo)
 PARADAS_INVERSION = (5, 10, 15, 20, 30, 40, 50, 75, 100, 150, 200, 300, 500, 750, 1000)
-ANIOS_OPCIONES = (5, 10, 15, 20, 25, 30)               # años de funcionamiento: botones, más fácil que un deslizador
+ANIOS_OPCIONES = tuple(range(5, 31))                      # plazos para recuperar la inversión: botones, más fácil que un deslizador
+
+
+def _plazos_posibles():
+    """Los plazos que tienen sentido: no menos que lo que tarda en recuperarse según el simulador
+    (modelos_reales.plazo_minimo_anios) ni más que la vida útil del CPD. Si el simulador no está conectado,
+    solo se limita por la vida útil."""
+    minimo = modelos_reales.plazo_minimo_anios() or 0
+    validos = tuple(a for a in ANIOS_OPCIONES if minimo <= a <= modelos_reales.vida_util_anios())
+    return validos or ANIOS_OPCIONES[:1]
 # Cada refrigeración contada sin tecnicismos (el PUE y los litros salen debajo, en pequeño)
 REFRIGERACION_TEXTO = {
     c.Refrigeracion.AIRE: "Ventiladores con aire de fuera: casi no usa agua, pero es la que más luz gasta.",
@@ -59,10 +68,10 @@ PRIORIDAD_TEXTO = {
 }
 # El asistente: una pregunta por paso (y al final, el resultado)
 PASO = "paso_menu"
-PREGUNTAS = ("¿Cuánto vas a invertir?", "¿Cuántos años va a funcionar?", "¿Cómo se enfría?",
+PREGUNTAS = ("¿Cuánto vas a invertir?", "¿En cuántos años quieres recuperar la inversión?", "¿Cómo se enfría?",
              "¿Qué es lo más importante para ti?")
 AYUDAS = ("Lo que cuesta montarlo. Cuanto más inviertes, más grande es el centro de datos.",
-          "Sirve para calcular cuánta luz y agua gastará en ese tiempo.",
+          "Es tu objetivo: te decimos si cada sitio lo cumple. El centro sigue funcionando después.",
           "Los servidores se calientan mucho. Elige cómo se enfrían:",
           "Según lo que te importe, unos sitios salen mejor que otros.")
 TOTAL_PASOS = len(PREGUNTAS)
@@ -93,7 +102,7 @@ def _resumen():
     de etiqueta con CSS) y lo principal, la inversión y los años (la refrigeración y la prioridad se ven al
     abrirlo: en la barra había demasiada información)."""
     return (f"`Tu proyecto` :material/payments: **{ui.numero(_actual(INVERSION), 0)} M€** "
-            f":material/event: **{_actual(ANIOS)} años**")
+            f":material/event: **recuperar en {_actual(ANIOS)} años**")
 
 
 def _ir_a(paso):
@@ -210,9 +219,14 @@ def _menu_proyecto():
             ui.html("<div class='escala'><span>5 M€</span><span>pequeño · mediano · grande</span><span>1.000 M€</span></div>")
         with st.container(key="paso_menu_1"):
             ui.html(_cabeza_paso(1) + _cifra_grande(_actual(ANIOS), "años"))
-            anios = st.pills("Años de funcionamiento", ANIOS_OPCIONES, key=ANIOS, format_func=str,
-                             label_visibility="collapsed", on_change=_sin_vacio,
-                             args=(ANIOS, DEFECTO[ANIOS])) or DEFECTO[ANIOS]
+            plazos = _plazos_posibles()
+            actual = _actual(ANIOS)
+            # value= con el valor actual (como la inversión); si ya no es un plazo posible, el más cercano
+            anios = st.select_slider("Plazo para recuperar la inversión", plazos,
+                                     value=min(plazos, key=lambda a: abs(a - actual)), key=ANIOS,
+                                     format_func=lambda v: f"{v} años", label_visibility="collapsed")
+            ui.html(f"<div class='escala'><span>{plazos[0]} años</span><span>más rápido · más tranquilo</span>"
+                    f"<span>{plazos[-1]} años</span></div>")
         with st.container(key="paso_menu_2"):
             ui.html(_cabeza_paso(2))
             refrigeracion = st.pills(
