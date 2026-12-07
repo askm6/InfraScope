@@ -101,8 +101,8 @@ def test_consumos_salen_del_simulador():
     assert fila["potencia_mw"] == pytest.approx(30)
     assert fila["energia_gwh_anual"] == pytest.approx(248.3)
     assert fila["agua_m3_anual"] == pytest.approx(220752)
-    assert fila["coste_energia_meur"] == pytest.approx(248.35)          # 248.346 × 100 × 10 / 10⁶
-    assert fila["coste_agua_meur"] == pytest.approx(4.415)              # 220.752 × 2 × 10 / 10⁶
+    assert fila["coste_energia_meur"] == pytest.approx(496.69)          # 248.346 × 100 × 20 / 10⁶ (20 años de vida útil)
+    assert fila["coste_agua_meur"] == pytest.approx(8.83)               # 220.752 × 2 × 20 / 10⁶
     assert list(tabla.columns) == list(modelos_reales.COLUMNAS_CONSUMOS)
 
 
@@ -146,7 +146,7 @@ def finanzas_de_prueba(**cambios):
     return HipotesisFinancieras(**valores)
 
 
-def test_economia_da_lo_mismo_que_el_simulador_con_los_precios_del_municipio_mas_el_valor_residual(monkeypatch):
+def test_economia_da_lo_mismo_que_el_simulador_con_los_precios_del_municipio_y_toda_la_vida_util(monkeypatch):
     from dataclasses import replace
 
     from src.simulador import calcular_balance, cargar_hipotesis, evaluar_inversion, tir
@@ -157,31 +157,48 @@ def test_economia_da_lo_mismo_que_el_simulador_con_los_precios_del_municipio_mas
 
     cpd = modelos_reales.cpd_del_proyecto(proyecto())
     balance = calcular_balance(cpd, cargar_hipotesis(c.CONFIG))
-    con_precio = evaluar_inversion(cpd, balance, replace(finanzas_de_prueba(), precio_electricidad_eur_mwh=100.0,
+    # El horizonte es la vida útil del CPD (20 años): el plazo del usuario no lo acorta
+    horizonte = replace(finanzas_de_prueba(), horizonte_anios=cpd.vida_util_anios)
+    con_precio = evaluar_inversion(cpd, balance, replace(horizonte, precio_electricidad_eur_mwh=100.0,
                                                          precio_agua_eur_m3=3.0))
-    sin_precio = evaluar_inversion(cpd, balance, finanzas_de_prueba())       # usa los precios de config
+    sin_precio = evaluar_inversion(cpd, balance, horizonte)       # usa los precios de config
     assert list(tabla.columns) == list(modelos_reales.COLUMNAS_ECONOMIA)
     for fila, resultado in zip(tabla.itertuples(), (con_precio, sin_precio)):
-        # Valor residual: los 10 años de vida útil que quedan (20 − 10), descontados al 7 % al año 10
-        flujo = resultado.flujos_eur[-1]
-        residual = sum(flujo / 1.07 ** t for t in range(1, 11)) if flujo > 0 else 0.0
-        assert fila.van_meur == pytest.approx((resultado.van_eur + residual / 1.07 ** 10) / 1e6, abs=0.01)
-        valor_tir, _ = tir((*resultado.flujos_eur[:-1], flujo + residual))
+        assert fila.van_meur == pytest.approx(resultado.van_eur / 1e6, abs=0.01)
+        valor_tir, _ = tir(resultado.flujos_eur)
         if valor_tir is None:
             assert pd.isna(fila.tir_pct)
         else:
             assert fila.tir_pct == pytest.approx(valor_tir * 100, abs=0.1)
-        if resultado.payback_anios is None:                        # la recuperación, sin valor residual
+        if resultado.payback_anios is None:
             assert pd.isna(fila.anios_recuperacion)
         else:
             assert fila.anios_recuperacion == pytest.approx(resultado.payback_anios, abs=0.1)
 
 
-def test_el_valor_residual_es_el_valor_actual_de_los_anios_que_quedan():
-    assert modelos_reales.valor_residual(100.0, 2, 0.0) == pytest.approx(200.0)
-    assert modelos_reales.valor_residual(110.0, 1, 0.10) == pytest.approx(100.0)
-    assert modelos_reales.valor_residual(-50.0, 5, 0.04) == 0.0             # con pérdidas no se suma (art. 18.2)
-    assert modelos_reales.valor_residual(100.0, 0, 0.04) == 0.0             # sin vida útil restante
+def test_economia_no_depende_del_plazo_que_elige_el_usuario(monkeypatch):
+    monkeypatch.setattr(modelos_reales, "_finanzas", finanzas_de_prueba)
+    municipios = pd.DataFrame({"precio_medio_eur_mwh": [100.0], "coste_unitario_eur_m3": [3.0]})
+
+    corto = modelos_reales.economia(municipios, proyecto(anios=10))
+    largo = modelos_reales.economia(municipios, proyecto(anios=20))
+
+    pd.testing.assert_frame_equal(corto, largo)
+
+
+def test_plazo_minimo_es_el_payback_mas_corto_redondeado_hacia_arriba(monkeypatch):
+    monkeypatch.setattr(modelos_reales, "_finanzas", finanzas_de_prueba)
+
+    minimo = modelos_reales.plazo_minimo_anios()
+
+    assert isinstance(minimo, int) and 1 <= minimo <= modelos_reales.vida_util_anios()
+    assert modelos_reales.plazo_minimo_anios(inversion_meur=200.0) == minimo     # casi no depende de la inversión
+
+
+def test_plazo_minimo_sin_hipotesis_no_se_inventa(monkeypatch):
+    monkeypatch.setattr(modelos_reales, "_finanzas", lambda: finanzas_de_prueba(ocupacion=None))
+
+    assert modelos_reales.plazo_minimo_anios() is None
 
 
 def test_economia_sin_hipotesis_avisa_en_vez_de_inventar(monkeypatch):
@@ -190,15 +207,6 @@ def test_economia_sin_hipotesis_avisa_en_vez_de_inventar(monkeypatch):
 
     with pytest.raises(modelos_reales.ModeloNoConectado, match="ocupacion"):
         modelos_reales.economia(municipios, proyecto())
-
-
-def test_economia_mas_alla_de_la_vida_util_queda_vacia(monkeypatch):
-    monkeypatch.setattr(modelos_reales, "_finanzas", finanzas_de_prueba)
-    municipios = pd.DataFrame({"precio_medio_eur_mwh": [100.0], "coste_unitario_eur_m3": [3.0]})
-
-    tabla = modelos_reales.economia(municipios, proyecto(anios=30))       # vida útil del CPD: 20 años
-
-    assert tabla.isna().all().all()
 
 
 # ---------------- Ficha: las preguntas del enunciado ----------------
@@ -239,7 +247,7 @@ def test_ficha_calcula_el_peso_sobre_el_municipio_y_la_red():
     assert f["agua_pct"] == pytest.approx(10.0)
     assert f["mw_necesarios"] == pytest.approx(p.potencia_mw * p.refrigeracion.pue)
     assert f["cabe_en_la_red"] == (30.0 >= f["mw_necesarios"])
-    assert f["coste_anual_meur"] == pytest.approx(5.0)
+    assert f["coste_anual_meur"] == pytest.approx(50.0 / modelos_reales.vida_util_anios())   # coste de la vida útil
     assert f["co2_t_anio"] is None                                     # sin factor de emisión
 
 

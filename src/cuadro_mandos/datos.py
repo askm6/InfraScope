@@ -28,7 +28,7 @@ class Fuente(Enum):
 class Proyecto:
     """Lo que el usuario quiere construir."""
     inversion_meur: float
-    anios: int
+    anios: int            # plazo en el que quiere recuperar la inversión (no es la vida útil del CPD)
     refrigeracion: c.Refrigeracion
     pesos: tuple          # ((nombre de Dimension, peso), ...) para poder usarlo de clave de caché
     fuente: Fuente = Fuente.REAL     # la app usa siempre los modelos; PREVIA solo queda para los tests
@@ -58,7 +58,8 @@ def municipios(proyecto):
     if proyecto.fuente is Fuente.REAL:
         return modelos_reales.municipios(proyecto)
     tabla = modelos_reales.con_nota_del_modelo(c.cargar_municipios(), proyecto.pesos_dict)   # modelo de Olalla
-    return c.estimar_costes(tabla, proyecto.inversion_meur, proyecto.anios, proyecto.refrigeracion)
+    return c.estimar_costes(tabla, proyecto.inversion_meur, modelos_reales.vida_util_anios(),
+                              proyecto.refrigeracion)
 
 
 @st.cache_data(show_spinner=False)
