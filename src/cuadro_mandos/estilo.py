@@ -993,9 +993,15 @@ _RESPONSIVE = """
   .st-key-detalle { width: min(360px, calc(100vw - 24px)) !important; }
   .st-key-leyenda_p { max-width: calc(100vw - var(--m) - var(--m) - 370px); }
 }
-@media (max-width: 720px) {
-  :root { --m: 8px; --barra: 48px; }
-  .st-key-barra { left: var(--m) !important; right: var(--m) !important; gap: 6px !important; }
+@media (max-width: 900px) {
+  :root { --m: 8px; --barra: 98px; }
+  .st-key-barra { left: var(--m) !important; right: var(--m) !important; gap: 6px !important;
+    flex-direction: column !important; flex-wrap: nowrap !important;
+    align-items: flex-start !important; justify-content: flex-start !important; }
+  .st-key-barra [data-testid="stLayoutWrapper"]:has(> .st-key-isla_ajustes) {
+    align-self: flex-end; max-width: 100%; }
+  .st-key-barra .st-key-isla_ajustes [data-testid="stPopover"] button strong {
+    margin-right: 5px; }
   .st-key-isla_marca { gap: 6px !important; padding: 0 6px !important; }
   .st-key-isla_marca [data-testid="stImage"] { width: 28px !important; min-width: 28px; }
   .st-key-isla_marca [data-testid="stImage"] img { width: 28px !important; height: 28px !important; object-fit: contain; }
@@ -1023,6 +1029,10 @@ _RESPONSIVE = """
   .st-key-vista_ranking .fila-ranking { min-width: 780px; }
   .st-key-vista_ranking .titular { font-size: 2rem; }
   [data-testid="stPopoverBody"] { max-width: calc(100vw - 16px) !important; }
+}
+@media (max-width: 480px) {
+  .st-key-isla_ajustes [data-testid="stPopover"] button p:has(code)
+    :is(span[aria-label="event icon"], strong:last-child) { display: none; }
 }
 @media (max-width: 390px) {
   .st-key-isla_marca .marca { display: none; }
