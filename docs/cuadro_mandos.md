@@ -191,7 +191,10 @@ embalses dice «Sin datos de embalses para este municipio» y no se inventa ning
   `data/gold/cuadro_mandos/municipios_geometria.parquet` con la capa oficial «Demarcaciones hidrográficas»
   (ámbito terrestre) y asigna a cada municipio la demarcación con la que **más área comparte** (ambos
   reproyectados a EPSG:25830). Salida: `data/processed/cuencas_municipios.csv` (`codigo_ine`, `cod_demarcacion`,
-  `demarcacion`, `cuenca`, `porcentaje_solape`). Se genera con `python -m src.cuencas_municipios`.
+  `demarcacion`, `cuenca`, `porcentaje_solape`). Para generar esta tabla o ejecutar sus pruebas,
+  instala GeoPandas con `python -m pip install geopandas` en el entorno de preparación
+  y ejecuta `python -m src.cuencas_municipios`. El dashboard puede leer el CSV ya generado
+  con las dependencias de `requirements.txt`.
 - **Fuente**: © Ministerio para la Transición Ecológica y el Reto Demográfico, licencia CC BY 4.0. La descarga
   (https://gis.miteco.gob.es/descargas/app/DescargaFichero?f=demarcaciones_a_terrestres.zip) pide pasar un
   captcha, así que hay que hacerla a mano y extraer el ZIP en `data/raw/agua/demarcaciones_hidrograficas/`

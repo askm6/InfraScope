@@ -56,11 +56,18 @@ run_pipeline.py               ejecuta descargas, limpiezas, la tabla única y el
 
 ### 1. Preparar el entorno (solo la primera vez)
 
+La versión de Python probada para el dashboard es 3.13.7.
+Ejecuta estos comandos desde la raíz del repositorio en Windows.
+
 ```powershell
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
+
+En Linux, crea el entorno con `python3.13 -m venv .venv` y ejecuta
+`.venv/bin/python -m pip install -r requirements.txt`. Activa el entorno
+antes de seguir los ejemplos de esta guía (`.\.venv\Scripts\Activate.ps1`
+en PowerShell o `source .venv/bin/activate` en Linux).
 
 ### 2. Conseguir los datos (solo la primera vez)
 
@@ -232,10 +239,10 @@ Los avisos de catálogo indican cuándo falta evidencia sobre la vigencia.
 |---|---|
 | `config/config.yaml`, `.streamlit/config.toml` y activos de interfaz | Versionados con el código. Los cargadores existentes validan la configuración del CPD, simulación y viabilidad. |
 | `data/gold/cuadro_mandos/`: puntuación municipal, límites de provincias, geometría municipal y metadatos | `python -m src.cuadro_mandos.preparar_datos` sobre el lago y límites reales. `metadatos.json` registra la fecha de generación. |
-| `tabla_integrada.parquet`, tablas complementarias y catálogos de `data/gold/` y `data/silver/` | `src/etl.py`, los productores por dominio y `src/convertir_parquet.py`. El comprobador enumera los Parquet requeridos y aplica la precedencia Gold sobre Silver. Conserva los catálogos del mismo snapshot para poder contrastar origen, fecha y huella. |
+| `tabla_integrada.parquet`, tablas complementarias y catálogos de `data/gold/` y `data/silver/` | `src/etl.py`, los productores por dominio y `src/convertir_parquet.py`. Para `suelo_industrial_municipios.parquet` y `suelo_industrial_areas.parquet`, conserva las copias del equipo mientras se identifica el productor original. El comprobador enumera los Parquet requeridos y aplica la precedencia Gold sobre Silver. Conserva los catálogos del mismo snapshot para poder contrastar origen, fecha y huella. |
 | `previsiones.parquet` y `data/processed/objetivo_cpd.csv` | Opcionales. Los producen `src/previsiones.py` y `src/validacion_modelos.py`. |
 | `data/processed/cuencas_municipios.csv` y `cuencas_semanal.csv` | Opcionales. Los producen `src/cuencas_municipios.py` y `src/agua.py`. |
-| Histórico `data/raw/agua/embalses_semanal_2016_2026.csv`, emisiones y demanda nacional de `data/raw/energia/` | Opcionales para embalses e impacto de CO₂. Las fuentes documentadas son MITECO y REE. Recuperar las copias exactas del snapshot del equipo queda pendiente. |
+| Histórico `data/raw/agua/embalses_semanal_2016_2026.csv`, emisiones y demanda nacional de `data/raw/energia/` | Opcionales para embalses e impacto de CO₂. Hay copias históricas de MITECO y REE en `c276ce6`. Conserva las versiones del snapshot del equipo cuando estén disponibles. |
 
 El arranque del dashboard no ejecuta el pipeline ni escribe Parquet o CSV en el
 lago. La descarga del ranking se construye en memoria. Si está disponible
@@ -251,6 +258,33 @@ mostraron la tarjeta de datos ausentes en 8,94 s y 18,08 s. El servidor local
 mostró la misma tarjeta en el navegador y su proceso Python alcanzó 141,1 MiB
 de memoria residente. Son medidas del camino sin datos, insuficientes para
 decidir si el plan gratuito de Render admite la aplicación.
+
+#### Preparar el arranque en un servidor
+
+Ejecuta el comprobador desde la raíz del repositorio antes de iniciar Streamlit.
+Prepara el snapshot con antelación y conserva su copia autorizada fuera de Git.
+El proceso necesita acceso de lectura a `data/`; conserva también los archivos
+opcionales que correspondan a las funciones que se van a mostrar.
+
+Para evaluar un servicio web de Python en Render, fija `PYTHON_VERSION=3.13.7`
+y usa `python -m pip install -r requirements.txt` como comando de compilación.
+Con el snapshot disponible, utiliza este comando de inicio.
+
+```sh
+python comprobar_runtime.py && python -m streamlit run src/dashboard.py --server.address 0.0.0.0 --server.port "$PORT" --server.headless true --browser.gatherUsageStats false
+```
+
+Usa `/_stcore/health` para comprobar que Streamlit escucha. Para aceptar el
+despliegue, comprueba también mapa, ficha, controles y CSV en el navegador,
+mide memoria y tiempo con datos, y repite el arranque tras un reinicio.
+En Render gratuito, el sistema de archivos local es efímero. Antes de activar
+el servicio hace falta una fuente autorizada desde la que se pueda recuperar
+el snapshot completo, y verificar las cuotas del plan.
+[Documentación de Render sobre el plan gratuito](https://render.com/docs/free).
+
+En un servidor del centro, utiliza el mismo comando con el puerto aprobado y
+la dirección de escucha que indique su administrador. El alcance del acceso
+dependerá de la red autorizada, por ejemplo, acceso interno por VPN.
 
 Cómo funciona por dentro (de dónde salen los datos, cómo se calcula la nota, qué enseña cada
 pantalla y cómo se conectan los modelos): [docs/cuadro_mandos.md](docs/cuadro_mandos.md).
