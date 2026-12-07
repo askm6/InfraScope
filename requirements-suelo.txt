@@ -1,0 +1,7 @@
+geopandas==1.2.1
+pyogrio==0.13.0
+pyproj==3.8.0
+shapely==2.2.0
+pandas==2.3.3
+pyarrow==26.0.1
+pytest==9.2.0

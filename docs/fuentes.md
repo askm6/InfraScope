@@ -141,3 +141,36 @@ por `src/municipios.py`. Las distancias se miden desde esas coordenadas, en lín
 Por eso `evaluacion_conexion` nunca dice «suministro garantizado». Los datos regionales de
 energía de `src/energia.py` (demanda, producción y renovables por comunidad repartidos
 por población) siguen siendo **estimaciones regionales** y no se mezclan con estos.
+
+## Suelo industrial candidato (MSI 2020)
+
+**Obra derivada de MSI 2020 CC-BY 4.0 ign.es.** Usa los dos GeoPackage del
+[CNIG](https://centrodedescargas.cnig.es/CentroDescargas/mapa-suelo-industrial),
+uno de Canarias y otro de Península, Baleares, Ceuta y Melilla. Conserva los
+originales y su SHA-256 fuera de Git. Con Python 3.13 y un entorno aislado
+activado, instala las dependencias de preparación y prueba:
+
+```sh
+python -m pip install -r requirements-suelo.txt
+python -m pytest -q tests/test_suelo.py
+```
+
+GeoPandas lee MSI mediante Pyogrio, PyProj calcula superficies geodésicas,
+Shapely obtiene puntos interiores y PyArrow escribe Parquet. Estas
+dependencias adicionales no se instalan para servir el dashboard.
+
+Desde la raíz, con ambos GeoPackage y el catálogo municipal en las rutas
+del ejemplo, ejecuta:
+
+```sh
+python -m src.suelo --geopackage data/candidatos/Canarias.gpkg --geopackage data/candidatos/Peninsula_IslasBaleares_Ceuta_Melilla.gpkg --municipios data/processed/municipios.csv --salida data/candidatos/msi-2020-v1 --registrar-exclusiones
+```
+
+La salida debe ser nueva. Se usan el municipio y el identificador de
+origen, con comprobación frente al catálogo INE. Se suma el área geodésica
+de los polígonos incluidos, sin corregir geometrías, disolver solapes ni
+reasignar áreas que crucen límites. La opción de prueba registra los
+códigos fuera del catálogo y las geometrías inválidas en
+`exclusiones.csv`; sin ella, el productor rechaza esas entradas.
+Los municipios sin polígonos aceptados quedan ausentes. Las tablas son
+candidatas y su equivalencia con las del equipo queda pendiente.
