@@ -14,8 +14,10 @@ selección de emplazamientos):
 Todo el aspecto sale de variables CSS (una paleta por modo), así que el botón de modo lo cambia al
 instante.
 """
+from base64 import b64encode
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 
 import streamlit as st
 
@@ -984,30 +986,43 @@ button p span[role="img"] { vertical-align: middle; line-height: 1; }
 """
 
 
+_LOGO = b64encode(
+    (Path(__file__).with_name("assets") / "infrascope-logo.png").read_bytes()
+).decode("ascii")
+
 _RESPONSIVE = """
 /* ================= Pantallas pequeñas y accesibilidad ================= */
 /* El mapa sigue siendo el fondo; los paneles pasan a ocupar el ancho disponible. */
+.st-key-barra { flex-wrap: nowrap !important; }
+.st-key-nav_compacta { display: none !important; }
+.st-key-inicio_espana button {
+  height: 34px !important; min-height: 34px !important;
+  padding: 0 7px 0 43px !important;
+  background-image: var(--logo-infrascope) !important;
+  background-repeat: no-repeat !important;
+  background-position: 4px center !important;
+  background-size: 32px 32px !important;
+}
+.st-key-inicio_espana button p {
+  font: 1.5rem/1 "Instrument Serif", serif;
+  text-align: left;
+}
+.st-key-inicio_espana button p::after {
+  display: block; content: "Centros de datos · España";
+  font: 600 0.6rem/1.1 Inter, sans-serif;
+}
 @media (max-width: 1050px) {
   :root { --m: 12px; }
+  .st-key-inicio_espana button p::after { display: none; }
+  .st-key-barra [data-testid="stPopover"] button strong { margin-right: 5px; }
   .st-key-top { width: 320px !important; }
   .st-key-detalle { width: min(360px, calc(100vw - 24px)) !important; }
   .st-key-leyenda_p { max-width: calc(100vw - var(--m) - var(--m) - 370px); }
 }
 @media (max-width: 900px) {
-  :root { --m: 8px; --barra: 98px; }
-  .st-key-barra { left: var(--m) !important; right: var(--m) !important; gap: 6px !important;
-    flex-direction: column !important; flex-wrap: nowrap !important;
-    align-items: flex-start !important; justify-content: flex-start !important; }
-  .st-key-barra [data-testid="stLayoutWrapper"]:has(> .st-key-isla_ajustes) {
-    align-self: flex-end; max-width: 100%; }
-  .st-key-barra .st-key-isla_ajustes [data-testid="stPopover"] button strong {
-    margin-right: 5px; }
+  :root { --m: 8px; --barra: 48px; }
+  .st-key-barra { left: var(--m) !important; right: var(--m) !important; gap: 6px !important; }
   .st-key-isla_marca { gap: 6px !important; padding: 0 6px !important; }
-  .st-key-isla_marca [data-testid="stImage"] { width: 28px !important; min-width: 28px; }
-  .st-key-isla_marca [data-testid="stImage"] img { width: 28px !important; height: 28px !important; object-fit: contain; }
-  .st-key-isla_marca .marca { padding-right: 8px; }
-  .marca b { font-size: 1.15rem !important; }
-  .marca small { display: none; }
   .st-key-barra button[data-variant="segmented_control"] { padding: 0 8px !important; min-height: 32px !important; font-size: 0.72rem !important; }
   .st-key-isla_ajustes { gap: 4px !important; padding: 0 4px !important; }
   .st-key-barra [data-testid="stPopover"] button { padding: 0 10px !important; min-height: 34px !important; font-size: 0.72rem !important; }
@@ -1021,7 +1036,7 @@ _RESPONSIVE = """
   .st-key-top .pista-uso { padding-top: 6px; }
   .st-key-detalle { top: auto !important; bottom: var(--m) !important; left: var(--m) !important; right: var(--m) !important;
     width: auto !important; max-height: 48vh; max-height: 48svh; padding: 16px !important; border-radius: 18px; }
-  .st-key-leyenda_p { top: calc(var(--arriba) + 6px) !important; left: var(--m) !important; right: var(--m) !important;
+  .st-key-leyenda_p { top: var(--arriba) !important; left: calc(var(--m) + 112px) !important; right: var(--m) !important;
     max-width: none !important; width: auto !important; overflow-x: auto; }
   .st-key-ir_canarias { bottom: calc(48vh + 14px) !important; right: var(--m) !important; }
   .st-key-vista_ranking { top: var(--arriba); left: var(--m); right: var(--m); bottom: var(--m); padding: 18px 14px !important;
@@ -1030,9 +1045,26 @@ _RESPONSIVE = """
   .st-key-vista_ranking .titular { font-size: 2rem; }
   [data-testid="stPopoverBody"] { max-width: calc(100vw - 16px) !important; }
 }
-@media (max-width: 480px) {
+@media (max-width: 800px) {
   .st-key-isla_ajustes [data-testid="stPopover"] button p:has(code)
-    :is(span[aria-label="event icon"], strong:last-child) { display: none; }
+    span[aria-label="event icon"],
+  .st-key-isla_ajustes [data-testid="stPopover"] button p:has(code)
+    span[aria-label="event icon"] + strong { display: none !important; }
+}
+@media (max-width: 620px) {
+  .st-key-nav_amplia,
+  .st-key-isla_marca [data-testid="stLayoutWrapper"]:has(> .st-key-nav_amplia) {
+    display: none !important;
+  }
+  .st-key-nav_compacta { display: block !important; }
+  .st-key-inicio_espana button {
+    width: 36px; padding: 0 !important; background-position: center !important;
+  }
+  .st-key-inicio_espana button p { clip-path: inset(50%); position: absolute; }
+  .st-key-isla_ajustes [data-testid="stPopover"] button p:has(code)
+    span[aria-label="payments icon"],
+  .st-key-isla_ajustes [data-testid="stPopover"] button p:has(code)
+    span[aria-label="payments icon"] + strong { display: none !important; }
 }
 @media (max-width: 390px) {
   .st-key-isla_marca .marca { display: none; }
@@ -1040,6 +1072,14 @@ _RESPONSIVE = """
   .st-key-barra button[data-variant="segmented_control"] { padding: 0 6px !important; }
   .st-key-top .eyebrow { font-size: 0.58rem; gap: 6px; }
   .st-key-top .fila { grid-template-columns: 22px minmax(0, 1fr) 52px 30px; gap: 6px; }
+}
+@media (max-height: 500px) {
+  .st-key-top, .st-key-detalle { max-height: 40svh !important; overflow-y: auto !important; }
+  [data-testid="stPopoverBody"] {
+    max-height: calc(100dvh - var(--arriba) - 8px) !important;
+    overflow-y: auto !important;
+  }
+  .st-key-ir_canarias { bottom: calc(40svh + 14px) !important; }
 }
 /* Selector de apariencia: las dos opciones conservan su nombre y el modo activo destaca con relleno sólido. */
 .st-key-ajustes .st-key-estilo button[data-variant="segmented_control"] {
@@ -1069,4 +1109,5 @@ _RESPONSIVE = """
 
 def inyectar_css(estilo):
     # Las fuentes van con @import dentro del <style>: st.html quita las etiquetas <link>
-    st.html(f"<style>@import url('{FUENTES}');{_variables(estilo)}{_BASE}{_PIEZAS}{_CONTROLES}{_INTERFAZ}{_PANEL_Y_BARRA}{_MENU}{_ASISTENTE}{_MODO_REAL}{_PERFIL}{_PULIDO}{_RESPONSIVE}</style>")
+    logo = f":root{{--logo-infrascope:url(data:image/png;base64,{_LOGO})}}"
+    st.html(f"<style>@import url('{FUENTES}');{logo}{_variables(estilo)}{_BASE}{_PIEZAS}{_CONTROLES}{_INTERFAZ}{_PANEL_Y_BARRA}{_MENU}{_ASISTENTE}{_MODO_REAL}{_PERFIL}{_PULIDO}{_RESPONSIVE}</style>")
