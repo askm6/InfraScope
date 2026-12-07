@@ -252,6 +252,27 @@ mostró la misma tarjeta en el navegador y su proceso Python alcanzó 141,1 MiB
 de memoria residente. Son medidas del camino sin datos, insuficientes para
 decidir si el plan gratuito de Render admite la aplicación.
 
+Para distribuir el dashboard, instala durante la compilación un ZIP
+autorizado y versionado con los datos bajo `data/`. Incluye
+`data/runtime.json` con `version`, `tipo` y `procedencia`. En una copia
+limpia, después de instalar las dependencias, ejecuta:
+
+```sh
+python instalar_runtime.py /ruta/runtime.zip --sha256 "$RUNTIME_SHA256"
+```
+
+Obtén el SHA-256 esperado del registro de publicación aprobado por el
+equipo, mediante un canal de confianza independiente del ZIP. La huella
+comprueba la integridad del archivo y depende de esa referencia.
+El instalador valida los recursos del dashboard y
+rechaza sobrescribir datos. El tipo predeterminado es `definitivo`.
+Usa `--tipo candidato` exclusivamente para una revisión aislada. Obtén
+el ZIP desde una ubicación autorizada durante la compilación, con las
+credenciales fuera de Git. El arranque del artefacto ya instalado solo
+ejecuta Streamlit. En Render, usa `--server.address 0.0.0.0 --server.port "$PORT"`
+y `/_stcore/health` como comprobación del servicio. Conserva el ZIP fuera
+del sistema de archivos efímero para reconstruir el artefacto.
+
 Cómo funciona por dentro (de dónde salen los datos, cómo se calcula la nota, qué enseña cada
 pantalla y cómo se conectan los modelos): [docs/cuadro_mandos.md](docs/cuadro_mandos.md).
 

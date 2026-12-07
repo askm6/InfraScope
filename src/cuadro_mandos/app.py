@@ -4,8 +4,11 @@ clase y sus mejores sitios numerados, y aparece su tarjeta. Los parámetros est�
 
 Arranque (desde la raíz del repo): streamlit run src/dashboard.py
 """
+import logging
+
 import streamlit as st
 from streamlit import config as _config
+from comprobar_runtime import comprobar
 
 # Algunos controles llevan su valor actual en value= y además se cambian desde otros (los atajos de la
 # inversión, Restablecer): son siempre el mismo valor, así que sobra el aviso de Streamlit por usar los dos
@@ -77,9 +80,13 @@ def main():
                        layout="wide", initial_sidebar_state="collapsed")
     estilo = Estilo.actual()
     inyectar_css(estilo)
-    faltan = contrato.archivos_que_faltan()
-    if faltan:                                          # sin los datos preparados: dice cómo prepararlos
-        tarjetas.faltan_datos(faltan)
+    errores, _ = comprobar(contrato.RAIZ)
+    if errores:
+        logging.getLogger(__name__).error("Paquete de datos: %s", "; ".join(errores))
+        st.error(
+            "InfraScope no puede cargar los datos necesarios. "
+            "Pide a la persona responsable que revise el paquete de datos."
+        )
         return
     estado.iniciar()
     estado.leer_clic()
