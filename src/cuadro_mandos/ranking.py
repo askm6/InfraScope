@@ -83,7 +83,7 @@ def _csv(filtrado):
 
 def dibujar(proyecto, ranking, estilo):
     with st.container(key="vista_ranking"):
-        ui.html(f"{CSS}<div class='cejilla'>Con {proyecto.inversion_meur:.0f} M€ a {proyecto.anios} años</div>"
+        ui.html(f"{CSS}<div class='cejilla'>Con {proyecto.inversion_meur:.0f} M€ · recuperar en {proyecto.anios} años</div>"
                 "<div class='titular'>Las 52 provincias, <em>de mejor a peor</em></div>"
                 "<div class='aviso' style='margin:2px 0 14px'>Pulsa una fila para verla en el mapa. La nota de cada "
                 "provincia es la de su mejor municipio.</div>")

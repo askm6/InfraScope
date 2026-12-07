@@ -273,12 +273,22 @@ def test_el_turquesa_va_tranquilo_y_el_amarillo_es_lo_que_mas_se_ve():
 def test_el_menu_va_por_pasos_y_se_puede_restablecer():
     at = arrancar()
     assert "¿Cuánto vas a invertir?" in texto(at) and "¿Cómo se enfría?" in texto(at)     # cuatro preguntas
-    at.button_group(key="anios").set_value(20).run()                     # los años, con botones
+    at.select_slider(key="anios").set_value(20).run()                 # el plazo, con un deslizador
     at.select_slider(key="inversion").set_value(100).run()
     assert at.session_state["anios"] == 20 and at.select_slider(key="inversion").value == 100
     at.button(key="restablecer").click().run()
     assert not at.exception
     assert at.session_state["anios"] == 10 and at.select_slider(key="inversion").value == 20
+
+
+def test_el_plazo_de_recuperacion_solo_ofrece_plazos_razonables():
+    from src.cuadro_mandos import barra, modelos_reales
+    at = arrancar()
+    assert "¿En cuántos años quieres recuperar la inversión?" in texto(at)
+    plazos = barra._plazos_posibles()
+    minimo = modelos_reales.plazo_minimo_anios() or 0
+    assert plazos and all(minimo <= a <= modelos_reales.vida_util_anios() for a in plazos)
+    assert barra.DEFECTO[barra.ANIOS] in plazos
 
 
 def test_el_menu_ensena_en_vivo_el_mejor_sitio_con_lo_elegido():
