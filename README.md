@@ -270,32 +270,52 @@ Las pruebas de cuencas y simulación (`tests/test_cuencas_municipios.py` y
 `data/processed/cuencas_municipios.csv`. GeoPandas se instaló en el entorno
 de pruebas para ejecutar las comprobaciones del productor de cuencas.
 
-#### Preparar el arranque en un servidor
+#### Instalar un paquete versionado
 
-Ejecuta el comprobador desde la raíz del repositorio antes de iniciar Streamlit.
-Prepara el snapshot con antelación y conserva su copia autorizada fuera de Git.
-El proceso necesita acceso de lectura a `data/`; conserva también los archivos
-opcionales que correspondan a las funciones que se van a mostrar.
-
-Para evaluar un servicio web de Python en Render, fija `PYTHON_VERSION=3.13.7`
-y usa `python -m pip install -r requirements.txt` como comando de compilación.
-Con el snapshot disponible, utiliza este comando de inicio.
+En una copia limpia con las dependencias de `requirements.txt`, instala el
+ZIP autorizado desde la raíz. Debe contener los datos bajo `data/` y
+`data/runtime.json` con `version`, `tipo` y `procedencia`. Obtén la huella
+esperada del registro de publicación aprobado por el equipo, mediante un
+canal de confianza independiente del ZIP.
 
 ```sh
-python comprobar_runtime.py && python -m streamlit run src/dashboard.py --server.address 0.0.0.0 --server.port "$PORT" --server.headless true --browser.gatherUsageStats false
+python instalar_runtime.py /ruta/runtime.zip --sha256 "$RUNTIME_SHA256"
+```
+
+El instalador valida el contenido y conserva cualquier dato existente. El
+tipo predeterminado es `definitivo`. Usa `--tipo candidato` exclusivamente
+en una revisión aislada. Conserva el ZIP y sus credenciales de acceso
+fuera de Git.
+
+#### Render
+
+Fija `PYTHON_VERSION=3.13.7`. Durante la compilación, instala
+`requirements.txt`, recupera la versión autorizada del ZIP y pasa su
+huella al instalador. El artefacto conserva los datos para los reinicios.
+Mantén la fuente externa para reconstruir el artefacto en un redespliegue.
+
+```sh
+python -m streamlit run src/dashboard.py --server.address 0.0.0.0 --server.port "$PORT" --server.headless true --browser.gatherUsageStats false
 ```
 
 Usa `/_stcore/health` para comprobar que Streamlit escucha. Para aceptar el
 despliegue, comprueba también mapa, ficha, controles y CSV en el navegador,
 mide memoria y tiempo con datos, y repite el arranque tras un reinicio.
-En Render gratuito, el sistema de archivos local es efímero. Antes de activar
-el servicio hace falta una fuente autorizada desde la que se pueda recuperar
-el snapshot completo, y verificar las cuotas del plan.
+En Render gratuito, las escrituras realizadas durante la ejecución son
+efímeras. Comprueba las cuotas antes de activar el servicio.
 [Documentación de Render sobre el plan gratuito](https://render.com/docs/free).
 
-En un servidor del centro, utiliza el mismo comando con el puerto aprobado y
-la dirección de escucha que indique su administrador. El alcance del acceso
-dependerá de la red autorizada, por ejemplo, acceso interno por VPN.
+#### Servidor del centro
+
+Desde fuera del centro, «Infraestructura-5» indica conectarse primero a la
+VPN y después por Escritorio remoto (RDP). Confirma con el administrador
+la terminal disponible, el intérprete de Python, la dirección de escucha,
+el puerto permitido y desde qué red se podrá acceder. Desde la raíz del
+proyecto, ejecuta el comprobador con el intérprete del entorno y continúa
+solo si devuelve cero. Con ese mismo intérprete, ejecuta el módulo
+`streamlit` con `run src/dashboard.py`, pasando los valores aprobados
+en `--server.address` y `--server.port`. Comprueba el acceso desde la red
+autorizada por el centro.
 
 Cómo funciona por dentro (de dónde salen los datos, cómo se calcula la nota, qué enseña cada
 pantalla y cómo se conectan los modelos): [docs/cuadro_mandos.md](docs/cuadro_mandos.md).
