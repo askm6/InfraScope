@@ -212,9 +212,45 @@ Y se abre con:
 streamlit run src/dashboard.py
 ```
 
-En el círculo de perfil (arriba a la derecha) se cambia entre **Vista previa** (nota y costes
-provisionales) y **Real** (los modelos del proyecto, que se conectan en
-`src/cuadro_mandos/modelos_reales.py`, ver la issue #79), y entre modo oscuro y claro.
+La aplicación utiliza los modelos en modo **Real**. El círculo de perfil permite cambiar el tema.
+
+#### Verificar el paquete antes de arrancar
+
+En un clon con las dependencias de `requirements.txt`, copia el snapshot de datos
+del equipo conservando sus rutas relativas. Ejecuta `python comprobar_runtime.py`
+antes de `streamlit run src/dashboard.py`. Puedes inspeccionar otro clon con
+`python comprobar_runtime.py --raiz <directorio>`.
+
+El comprobador devuelve `0` si supera los controles y `1` si hay errores.
+Comprueba archivos, cabeceras de CSV, columnas de Parquet y la marca
+`desactualizado` del catálogo de la capa que usa el dashboard. Los recursos
+opcionales ausentes se indican como avisos. Un esquema incompatible en un
+archivo presente se indica como error porque el dashboard puede intentar leerlo.
+Los avisos de catálogo indican cuándo falta evidencia sobre la vigencia.
+
+| Recurso de ejecución | Procedencia o recuperación |
+|---|---|
+| `config/config.yaml`, `.streamlit/config.toml` y activos de interfaz | Versionados con el código. Los cargadores existentes validan la configuración del CPD, simulación y viabilidad. |
+| `data/gold/cuadro_mandos/`: puntuación municipal, límites de provincias, geometría municipal y metadatos | `python -m src.cuadro_mandos.preparar_datos` sobre el lago y límites reales. `metadatos.json` registra la fecha de generación. |
+| `tabla_integrada.parquet`, tablas complementarias y catálogos de `data/gold/` y `data/silver/` | `src/etl.py`, los productores por dominio y `src/convertir_parquet.py`. El comprobador enumera los Parquet requeridos y aplica la precedencia Gold sobre Silver. Conserva los catálogos del mismo snapshot para poder contrastar origen, fecha y huella. |
+| `previsiones.parquet` y `data/processed/objetivo_cpd.csv` | Opcionales. Los producen `src/previsiones.py` y `src/validacion_modelos.py`. |
+| `data/processed/cuencas_municipios.csv` y `cuencas_semanal.csv` | Opcionales. Los producen `src/cuencas_municipios.py` y `src/agua.py`. |
+| Histórico `data/raw/agua/embalses_semanal_2016_2026.csv`, emisiones y demanda nacional de `data/raw/energia/` | Opcionales para embalses e impacto de CO₂. Las fuentes documentadas son MITECO y REE. Recuperar las copias exactas del snapshot del equipo queda pendiente. |
+
+El arranque del dashboard no ejecuta el pipeline ni escribe Parquet o CSV en el
+lago. La descarga del ranking se construye en memoria. Si está disponible
+`objetivo_cpd.csv`, la primera ejecución sin caché del clasificador ajusta cinco
+modelos de similitud. La ficha consulta las previsiones ya calculadas.
+
+En la copia limpia de `6f65f44` solo estaban los `.gitkeep` del lago. Los archivos
+reales quedan pendientes de recuperar, por lo que todavía faltan sus tamaños y
+versiones de snapshot, la prueba funcional con datos y la medición de memoria
+con mapa, ficha y clasificador. Con Python 3.13.7, Streamlit 1.68.0 y
+PyArrow 26.0.1, dos ejecuciones nuevas del script del dashboard con AppTest
+mostraron la tarjeta de datos ausentes en 8,94 s y 18,08 s. El servidor local
+mostró la misma tarjeta en el navegador y su proceso Python alcanzó 141,1 MiB
+de memoria residente. Son medidas del camino sin datos, insuficientes para
+decidir si el plan gratuito de Render admite la aplicación.
 
 Cómo funciona por dentro (de dónde salen los datos, cómo se calcula la nota, qué enseña cada
 pantalla y cómo se conectan los modelos): [docs/cuadro_mandos.md](docs/cuadro_mandos.md).
