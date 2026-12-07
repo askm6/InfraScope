@@ -402,13 +402,13 @@ def test_los_municipios_de_una_provincia_van_por_nota_y_a_igual_nota_por_codigo(
                                                                ascending=[False, True])["codigo_ine"])
 
 
-def test_sin_los_datos_preparados_dice_como_prepararlos(monkeypatch, tmp_path):
-    monkeypatch.setattr(contrato, "DATOS", tmp_path)
+def test_sin_paquete_avisa_antes_de_mostrar_controles(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(contrato, "RAIZ", tmp_path)
     at = arrancar()
     assert not at.exception
-    assert "Faltan los datos" in texto(at)
-    assert "python -m src.cuadro_mandos.preparar_datos" in texto(at)
-    assert "municipios_puntuacion.parquet" in texto(at)
+    assert "no puede cargar los datos necesarios" in at.error[0].value
+    assert not at.button_group
+    assert "municipios_puntuacion.parquet" in caplog.text
 
 
 def test_ceuta_y_melilla_avisan_de_que_no_tienen_datos_de_energia():
