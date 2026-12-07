@@ -259,6 +259,17 @@ mostró la misma tarjeta en el navegador y su proceso Python alcanzó 141,1 MiB
 de memoria residente. Son medidas del camino sin datos, insuficientes para
 decidir si el plan gratuito de Render admite la aplicación.
 
+En `c9d5aa9` se comprobó que las 19 dependencias declaradas estaban
+instaladas y satisfacían `requirements.txt` en un entorno existente.
+Queda pendiente repetir la instalación desde cero. El arranque local con
+Streamlit devolvió HTTP 200 en `/_stcore/health`. La prueba funcional del
+dashboard con todos los datos sigue pendiente.
+
+Las pruebas de cuencas y simulación (`tests/test_cuencas_municipios.py` y
+`tests/test_simulador.py`) dieron 72 aprobadas y 8 omitidas por falta de
+`data/processed/cuencas_municipios.csv`. GeoPandas se instaló en el entorno
+de pruebas para ejecutar las comprobaciones del productor de cuencas.
+
 #### Preparar el arranque en un servidor
 
 Ejecuta el comprobador desde la raíz del repositorio antes de iniciar Streamlit.
