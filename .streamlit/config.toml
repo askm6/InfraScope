@@ -1,3 +1,6 @@
+[server]
+headless = true
+
 # Tema del cuadro de mandos (src/dashboard.py). El modo oscuro o claro se elige dentro de la app.
 [theme]
 base = "dark"
