@@ -14,7 +14,17 @@ __pycache__/
 # Solo se suben los .gitkeep, para que las carpetas existan al clonar.
 data/**
 !data/**/
-!data/**/.gitkeep
+!data/gold/.gitkeep
+!data/processed/.gitkeep
+!data/raw/.gitkeep
+!data/silver/.gitkeep
+data/candidatos/
+
+# Solo el ZIP de ejecución aprobado y su huella.
+runtime/**
+!runtime/infrascope-runtime.zip
+!runtime/infrascope-runtime.sha256
+!runtime/fuente.json
 
 # Por si se guarda algún dataset fuera de data/
 *.csv
