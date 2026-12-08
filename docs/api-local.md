@@ -73,13 +73,13 @@ Las redirecciones relativas conservan el HTTPS externo.
 
 ## Traslado de la versión completa al servidor del máster
 
-Paquete local de revisión: `infrascope-msi-2020-v2-completo.zip`
-(`msi-2020-v2`, candidato), con 23 archivos de datos y su manifiesto.
+Paquete local de revisión: `infrascope-msi-2020-v3-cuencas.zip`
+(`msi-2020-v3-cuencas`, candidato), con 24 archivos de datos y su manifiesto.
 La huella del archivo, también disponible en el adjunto local
 `.sha256`, es:
 
 ```text
-59fb16072b1b2b91a984bd1861bad6bdd34f5048c20ad4cae9bf560889f1bb9e
+bc3574360a9f1c8a0cfdabb6fff5cecfc53cd67c972e14644656ba7e32fd579f
 ```
 
 Tras confirmar el permiso de ejecución y las condiciones de uso del
@@ -90,11 +90,11 @@ carpeta aislada asignada al proyecto. El ZIP se deja al lado del clon.
 ```powershell
 git clone https://github.com/askm6/InfraScope.git
 Set-Location InfraScope
-git checkout --detach 899859ad9e2a5be051cb17ba5a88438dfb881259
+git checkout --detach 8cc1f7a51cb6e0b6f4f3b06d2c3f580506a0fcd2
 py -3.13 -m venv .venv
 $python = ".\.venv\Scripts\python.exe"
 & $python -m pip install -r requirements-api.txt
-& $python instalar_runtime.py ..\infrascope-msi-2020-v2-completo.zip --sha256 59fb16072b1b2b91a984bd1861bad6bdd34f5048c20ad4cae9bf560889f1bb9e --tipo candidato
+& $python instalar_runtime.py ..\infrascope-msi-2020-v3-cuencas.zip --sha256 bc3574360a9f1c8a0cfdabb6fff5cecfc53cd67c972e14644656ba7e32fd579f --tipo candidato
 & $python comprobar_runtime.py
 & $python -m src.servir_local
 ```

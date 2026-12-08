@@ -360,6 +360,12 @@ vida útil. El payback casi no depende de la inversión, porque ingresos y coste
 2. En **Mapa**, selecciona Madrid y abre un municipio. Explica la nota,
    el origen de la ubicación recomendada y las marcas de datos estimados
    o insuficientes. Volver conserva el escenario.
+
+   En la ficha, abre **Embalses de su cuenca**. El paquete contiene datos
+   hasta el 03/11/2026 y enlaza 7.972 municipios a una serie. En Palma y
+   otras fichas sin serie se indica que no hay datos. La cuenca de referencia
+   describe las reservas de su demarcación. No garantiza suministro local
+   ni concesión de agua.
 3. Cambia la refrigeración en **Tu proyecto**, manteniendo los demás
    parámetros, y vuelve a la ficha. Compara los consumos mostrados.
    Si el dato territorial no está disponible, tampoco lo está el porcentaje
@@ -372,4 +378,4 @@ vida útil. El payback casi no depende de la inversión, porque ingresos y coste
    CPD registrado. El candidato gaussiano se evalúa fuera del dashboard
    con provincias separadas y una etiqueta de presencia registrada.
    Su mejor F1 al corte fijado convive con una menor AP de validación.
-   En la grabación indica el commit y el paquete candidato `msi-2020-v2`.
+   En la grabación indica el commit y el paquete candidato `msi-2020-v3-cuencas`.
