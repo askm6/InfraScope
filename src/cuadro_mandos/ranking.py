@@ -11,6 +11,7 @@ import streamlit as st
 from src.cuadro_mandos import componentes as ui
 from src.cuadro_mandos import estado
 from src.cuadro_mandos.datos import c
+from src.cuadro_mandos.idioma import traducir as tr
 
 TODAS = "Todas las comunidades"
 
@@ -65,12 +66,16 @@ def _economia(f):
     está conectado en modo Real)."""
     if "van_meur" not in f or pd.isna(f["van_meur"]):
         return ""
-    recuperacion = "" if pd.isna(f["anios_recuperacion"]) else f" · {ui.numero(f['anios_recuperacion'])} años"
-    return f"<div class='sub'>VAN {ui.numero(f['van_meur'])} M€{recuperacion}</div>"
+    recuperacion = "" if pd.isna(f["anios_recuperacion"]) else " · " + tr(
+        "{valor} años", valor=ui.numero(f["anios_recuperacion"])
+    )
+    return f"<div class='sub'>{tr('VAN')} {ui.numero(f['van_meur'])} M€{recuperacion}</div>"
 
 
-CABECERA = ("<div class='fila-ranking cabecera'><span>#</span><span>Provincia</span><span>Nota</span><span></span>"
-            "<span>Mejor sitio y punto de referencia</span><span class='num'>Energía y agua</span></div>")
+def cabecera():
+    return (f"<div class='fila-ranking cabecera'><span>#</span><span>{tr('Provincia')}</span>"
+            f"<span>{tr('Nota')}</span><span></span><span>{tr('Mejor sitio y punto de referencia')}</span>"
+            f"<span class='num'>{tr('Energía y agua')}</span></div>")
 
 
 def _csv(filtrado):
@@ -83,17 +88,20 @@ def _csv(filtrado):
 
 def dibujar(proyecto, ranking, estilo):
     with st.container(key="vista_ranking"):
-        ui.html(f"{CSS}<div class='cejilla'>Con {proyecto.inversion_meur:.0f} M€ · recuperar en {proyecto.anios} años</div>"
-                "<div class='titular'>Las 52 provincias, <em>de mejor a peor</em></div>"
-                "<div class='aviso' style='margin:2px 0 14px'>Pulsa una fila para verla en el mapa. La nota de cada "
-                "provincia es la de su mejor municipio.</div>")
+        resumen = tr("Con {inversion} M€ · recuperar en {anios} años",
+                     inversion=ui.numero(proyecto.inversion_meur, 0), anios=proyecto.anios)
+        texto = tr("Pulsa una fila para verla en el mapa. La nota de cada provincia es la de su mejor municipio.")
+        ui.html(f"{CSS}<div class='cejilla'>{resumen}</div>"
+                f"<div class='titular'>{tr('Las 52 provincias,')} <em>{tr('de mejor a peor')}</em></div>"
+                f"<div class='aviso' style='margin:2px 0 14px'>{texto}</div>")
         filtro, _, descarga = st.columns([1.3, 1.2, 0.8], vertical_alignment="bottom")
-        comunidad = filtro.selectbox("Comunidad", [TODAS, *sorted(ranking["ccaa"].dropna().unique())],
+        comunidad = filtro.selectbox(tr("Comunidad"), [TODAS, *sorted(ranking["ccaa"].dropna().unique())],
+                                     key="filtro_ranking", format_func=lambda valor: tr(TODAS) if valor == TODAS else valor,
                                      label_visibility="collapsed")
         filtrado = ranking if comunidad == TODAS else ranking[ranking["ccaa"] == comunidad]
-        descarga.download_button("Descargar CSV", _csv(filtrado), file_name="ranking_provincias.csv",
+        descarga.download_button(tr("Descargar CSV"), _csv(filtrado), file_name="ranking_provincias.csv",
                                  mime="text/csv", icon=":material/download:", use_container_width=True)
-        ui.html(CABECERA)
+        ui.html(cabecera())
         for _, f in filtrado.iterrows():
-            ui.fila_pulsable(f"r_{f['codigo_provincia']}", _fila(f, estilo), f"Ver {f['provincia']} en el mapa",
+            ui.fila_pulsable(f"r_{f['codigo_provincia']}", _fila(f, estilo), tr("Ver {provincia} en el mapa", provincia=f["provincia"]),
                              estado.elegir_provincia, (f["codigo_provincia"],))
