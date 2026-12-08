@@ -16,6 +16,10 @@ y `prioridad`. Sus valores predeterminados son los de la interfaz.
 `prioridad` selecciona uno de los perfiles predefinidos del dashboard.
 La API todavía no admite pesos personalizados. Para comparar ambas
 salidas, usa el mismo perfil sin modificar sus pesos en la interfaz.
+El objeto `municipio` de la ficha expone un conjunto expl?cito de
+campos de identidad, puntuaci?n, emplazamiento y econom?a. Las columnas
+de entrada del modelo no se exportan autom?ticamente en ese objeto.
+
 Las unidades van en las claves de respuesta y los resultados ausentes
 son `null`. Un código de municipio desconocido devuelve 404. Una entrada
 inválida devuelve 422. Las respuestas incluyen el escenario y el tipo

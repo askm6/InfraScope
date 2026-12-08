@@ -1,6 +1,7 @@
 import os
 
 from fastapi.testclient import TestClient
+import pandas as pd
 import pytest
 from streamlit.proto.BackMsg_pb2 import BackMsg
 from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
@@ -55,6 +56,23 @@ def test_contrato_rechaza_parametros_fuera_de_rango():
         assert cliente.get("/api/v1/ranking?inversion_meur=0").status_code == 422
         assert cliente.get("/api/v1/municipios/no-ine").status_code == 422
         assert cliente.get("/api/no-existe").status_code == 404
+
+
+def test_ficha_publica_resultados_y_no_columnas_de_entrada(monkeypatch):
+    tabla = pd.DataFrame([{
+        "codigo_ine": "28079", "municipio": "Madrid", "nota": 7.0,
+        "probabilidad_cpd": 0.6, "cpd_mas_cercano": "Nombre de origen",
+        "n_cpd_50km": 17, "redes_max_50km": 100, "columna_interna_futura": "omitida",
+    }])
+    monkeypatch.setattr(api.datos, "municipios", lambda proyecto: tabla)
+    monkeypatch.setattr(api.modelos_reales, "ficha_del_municipio", lambda fila, proyecto: {})
+    monkeypatch.setitem(api.app.dependency_overrides, api.paquete, lambda: {"tipo": "candidato"})
+    with TestClient(api.app) as cliente:
+        respuesta = cliente.get("/api/v1/municipios/28079")
+    assert respuesta.status_code == 200
+    assert respuesta.json()["municipio"] == {
+        "codigo_ine": "28079", "municipio": "Madrid", "nota": 7.0, "probabilidad_cpd": 0.6,
+    }
 
 
 def test_dashboard_y_api_comparten_cache_del_escenario(monkeypatch):
