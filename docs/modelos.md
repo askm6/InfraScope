@@ -481,3 +481,70 @@ En 45 de las 50 provincias con nota, el municipio recomendado tiene clima y ries
 El polígono se elige por cercanía al nudo con capacidad, pero **no se sabe si tiene parcelas
 libres** ni su precio: habría que comprobarlo en el catastro o con el ayuntamiento. La
 capacidad del nudo es la publicada por REE para demanda y puede cambiar.
+
+## Candidato gaussiano (Refs #59)
+
+`python -m src.modelos.modelo_gaussiano --objetivo data/processed/objetivo_cpd.csv`
+compara el candidato, la regresión logística de Olalla y las dos líneas base.
+Requiere `data/gold/tabla_integrada.parquet` del mismo snapshot. Para esta
+ejecución se usó el paquete local candidato `msi-2020-v2` con el objetivo
+PeeringDB + OSM del contrato original, sin incorporar la variante solo OSM.
+
+El pipeline imputa la mediana, retira columnas constantes, estandariza y
+estima distribuciones gaussianas por clase. Todo se ajusta dentro del
+entrenamiento de cada pliegue. Los priors iguales compensan el desbalance,
+pero la salida no debe interpretarse como probabilidad calibrada de
+viabilidad. El modelo supone independencia condicional entre predictores.
+
+La semilla 42 separó 42 provincias en entrenamiento (6.480 municipios,
+41 positivos) y 10 en prueba (1.652 municipios, 10 positivos). Se usaron
+cinco pliegues provinciales dentro del entrenamiento y umbral 0,5.
+
+| Modelo | PR-AUC validación (media ± DE) | PR-AUC prueba | ROC-AUC prueba | Precisión / recall / F1 prueba | Precisión@k prueba |
+|---|---:|---:|---:|---:|---:|
+| Proporción | 0,0063 ± 0,0022 | 0,0061 | 0,5000 | 0 / 0 / 0 | 0 |
+| Población | 0,3531 ± 0,1118 | 0,7095 | 0,9877 | 0,0131 / 1 / 0,0259 | 0,6000 |
+| Logística de Olalla | 0,3931 ± 0,1392 | 0,6006 | 0,9903 | 0,0592 / 1 / 0,1117 | 0,6000 |
+| Candidato gaussiano | 0,2076 ± 0,0525 | 0,5456 | 0,9657 | 0,3810 / 0,8000 / 0,5161 | 0,6000 |
+
+El candidato mejora F1 al umbral fijado frente a la logística, pero
+queda por debajo de la logística y de población en PR-AUC de validación.
+La prueba reúne solo diez positivos. Se conserva el modelo actual de
+la aplicación. Quedan pendientes el tercer modelo individual y la
+selección final acordada por el equipo.
+
+### Reproducción e interpretación
+
+La comparación llama directamente a `crear_modelo` de Olalla con su
+configuración publicada (regresión logística L2, C = 0,03, clases
+balanceadas y semilla 42). Ese C se eligió por validación cruzada.
+Se reutiliza un único objeto `Division` para los cuatro estimadores.
+El candidato usa priors iguales y el umbral común, sin ajuste con prueba.
+
+En estas tablas, PR-AUC es **average precision (AP)**, calculada con
+`average_precision_score` de scikit-learn como suma de precisiones
+ponderadas por los incrementos de recall. No usa integración trapezoidal.
+
+Matriz de confusión en prueba al umbral 0,5. Las filas de la matriz
+son la clase real (0, 1) y las columnas la predicha (0, 1).
+
+| Modelo | VN | FP | FN | VP | Precisión | Recall |
+|---|---:|---:|---:|---:|---:|---:|
+| Proporción | 1.642 | 0 | 10 | 0 | 0,0000 | 0,0000 |
+| Población | 889 | 753 | 0 | 10 | 0,0131 | 1,0000 |
+| Logística de Olalla | 1.483 | 159 | 0 | 10 | 0,0592 | 1,0000 |
+| Candidato gaussiano | 1.629 | 13 | 2 | 8 | 0,3810 | 0,8000 |
+
+Población puntúa por percentil respecto al entrenamiento. En prueba
+situó cinco positivos entre los seis primeros puestos y nueve entre
+los 29 primeros. La AP recompensa esas posiciones tempranas, mientras
+que el corte 0,5 del percentil genera 753 falsos positivos. En la
+validación provincial, la AP media de población (0,3531) fue inferior
+a la de la logística (0,3931). Estos resultados describen particiones
+distintas. Con diez positivos en prueba, unos pocos cambios de posición
+afectan mucho a la AP y no justifican una conclusión general.
+
+Huellas SHA-256 de las entradas de `msi-2020-v2` utilizadas:
+
+- `data/gold/tabla_integrada.parquet`: `f7ae8402a51ae5ea6e73bd7e4c2f4ba071414d8c23b9c3be17dfb540c762c864`.
+- `data/processed/objetivo_cpd.csv`: `98a1d49077c25546a60c148b39639beb679fef13af0843027f7465dff6425fa9`.
