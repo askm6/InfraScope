@@ -253,16 +253,16 @@ h1, h2, h3 { font-family: 'Inter', sans-serif !important; color: var(--texto) !i
 .st-key-lienzo [class*="ctrl-bottom-right"] { opacity: 0.6; }
 
 /* Paneles (solo donde hace falta leer mucho). Sin «backdrop-filter»: el desenfoque daba tirones. */
-.st-key-detalle, .st-key-vista_ranking, .st-key-ir_canarias, .st-key-volver, .st-key-leyenda_p {
+.st-key-detalle, .st-key-vista_ranking, .st-key-ir_canarias {
   position: fixed !important; z-index: 20; background: var(--panel); border: 1px solid var(--borde);
   box-shadow: var(--sombra); border-radius: 22px; contain: layout paint; }
 .st-key-barra, .st-key-top { position: fixed !important; z-index: 20; }
 @keyframes entrar { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes aparecer { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
-.st-key-barra, .st-key-top, .st-key-leyenda_p, .st-key-ir_canarias, .st-key-vista_ranking, .st-key-volver {
+.st-key-barra, .st-key-top, .st-key-ir_canarias, .st-key-vista_ranking {
   animation: entrar 280ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .st-key-detalle { animation: aparecer 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-.st-key-top { animation-delay: 60ms; } .st-key-ir_canarias, .st-key-leyenda_p { animation-delay: 120ms; }
+.st-key-top { animation-delay: 60ms; } .st-key-ir_canarias { animation-delay: 120ms; }
 @media (prefers-reduced-motion: reduce) { [class*="st-key-"] { animation: none !important; } }
 [data-stale="true"] { opacity: 1 !important; transition: none !important; }   /* sin «parpadeo» al recalcular */
 
@@ -292,11 +292,6 @@ h1, h2, h3 { font-family: 'Inter', sans-serif !important; color: var(--texto) !i
   width: auto !important; overflow-y: auto; padding: 26px 32px; }
 .st-key-ir_canarias { bottom: var(--m); right: var(--m); width: auto !important; padding: 4px; border-radius: 999px; }
 .st-key-ir_canarias button { border: none !important; background: transparent !important; border-radius: 999px !important; }
-.st-key-volver { top: var(--arriba); left: var(--m); width: auto !important; padding: 4px; border-radius: 999px; }
-.st-key-volver button { border: none !important; background: transparent !important; border-radius: 999px !important; }
-.st-key-leyenda_p { top: var(--arriba); left: calc(var(--m) + 112px); width: auto !important;
-  max-width: calc(100vw - var(--m) * 2 - 112px - 400px); padding: 4px 8px; border-radius: 999px; }
-.st-key-leyenda_p .stElementContainer, .st-key-leyenda_p [data-testid="stMarkdownContainer"], .st-key-leyenda_p p { margin: 0 !important; }
 .st-key-detalle::-webkit-scrollbar, .st-key-vista_ranking::-webkit-scrollbar { width: 8px; }
 .st-key-detalle::-webkit-scrollbar-thumb, .st-key-vista_ranking::-webkit-scrollbar-thumb { background: var(--borde-fuerte);
   border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
@@ -443,15 +438,6 @@ _PIEZAS = """
 .leyenda-extra .puesto { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center;
   font-size: 0.62rem; font-weight: 700; color: var(--texto); background: var(--panel-solido); border: 2px solid; }
 .leyenda-extra .pueblo { width: 7px; height: 7px; border-radius: 50%; background: var(--texto); margin: 0 2px; }
-.leyenda-fila { display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px; min-height: 36px; }
-.leyenda-fila .cejilla { padding: 0 10px 0 8px; }
-.leyenda-fila .pieza { display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; height: 28px; font-size: 0.76rem;
-  color: var(--suave); white-space: nowrap; border-left: 1px solid var(--borde); }
-.leyenda-fila .pieza i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; box-shadow: inset 0 0 0 1px var(--borde-fuerte); }
-.leyenda-fila .pieza b { color: var(--texto); font-weight: 600; font-variant-numeric: tabular-nums; }
-.leyenda-fila .pieza em { font-style: normal; width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center;
-  font-size: 0.64rem; font-weight: 700; background: var(--panel-solido); color: var(--oro); box-shadow: inset 0 0 0 2px var(--oro); }
-.leyenda-fila .pieza .pueblo { width: 7px; height: 7px; border-radius: 50%; background: var(--texto); box-shadow: none; }
 .menu-cabeza { padding-bottom: 10px; margin-bottom: 0; border-bottom: 1px solid var(--borde); }
 .menu-cabeza .titulo-menu { font-family: var(--serif); font-size: 1.6rem; line-height: 1.05; letter-spacing: -0.01em; margin: 4px 0 3px; }
 .menu-cabeza .titulo-menu em { color: var(--acento); }
@@ -641,10 +627,6 @@ _INTERFAZ = """
 .st-key-detalle .fila .n.p2, .st-key-detalle .fila .n.p3 { background: var(--texto); color: var(--panel-solido); }
 
 /* Botón de volver y leyenda de la provincia: como islas */
-.st-key-volver, .st-key-leyenda_p { border-radius: 16px; }
-.st-key-volver button { border-radius: 12px !important; transition-property: background-color, color; transition-duration: 180ms; }
-.st-key-volver button:hover { background: var(--acento-suave) !important; color: var(--acento) !important; }
-.st-key-volver { animation: entrar 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 
 /* Ranking */
 .fila-ranking { animation: subir 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 16ms); }
@@ -965,13 +947,6 @@ _PULIDO = """
 .st-key-isla_marca .marca { height: auto; min-height: 36px; }
 .marca b { display: block; font-size: 1.5rem; line-height: 1; }
 .marca small { margin-top: 2px; line-height: 1.1; }
-/* Botón «España» y leyenda de la provincia: la misma altura y todo en una línea, centrado */
-.st-key-volver, .st-key-leyenda_p { height: 48px; justify-content: center !important; }
-.st-key-volver button { height: 40px; min-height: 40px !important; }
-.st-key-leyenda_p { padding: 0 6px !important; }
-.leyenda-fila { flex-wrap: nowrap; min-height: 0; white-space: nowrap; }
-.leyenda-fila .cejilla { padding: 0 8px 0 6px; }
-.leyenda-fila .pieza { padding: 0 9px; height: 26px; }
 /* Cabecera del menú del proyecto: «Restablecer» a la altura de «Tu proyecto» */
 .st-key-menu_arriba [data-testid="stBaseButton-tertiary"] { margin-top: 0 !important; min-height: 24px !important; }
 .st-key-menu_arriba .stElementContainer { margin: 0 !important; align-self: center; }
@@ -1002,16 +977,28 @@ _RESPONSIVE = """
 }
 :root { --ancho-ficha: 380px; }
 .st-key-detalle { width: var(--ancho-ficha) !important; }
-.st-key-controles_provincia :is(.st-key-volver, .st-key-leyenda_p) {
-  position: static !important; height: auto; max-width: none !important;
-  animation: none; contain: none;
+.st-key-volver, .st-key-leyenda_p {
+  min-width: 0; border: 1px solid var(--borde); border-radius: 16px; box-shadow: var(--sombra);
 }
-.st-key-controles_provincia .st-key-leyenda_p {
-  min-width: 0; padding: 5px 8px !important; border-radius: 16px;
+.st-key-volver { padding: 4px; }
+.st-key-volver button { min-height: 40px !important; border: none !important;
+  background: transparent !important; border-radius: 12px !important; }
+.st-key-volver button:hover { background: var(--acento-suave) !important; color: var(--acento) !important; }
+.st-key-leyenda_p { padding: 7px 10px !important; }
+.leyenda-municipios ul {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+  padding: 0; margin: 4px 0 0; list-style: none;
 }
-.st-key-controles_provincia .leyenda-fila { gap: 2px 6px; }
-.st-key-controles_provincia .leyenda-fila :is(.cejilla, .pieza) { padding-inline: 5px; }
-.st-key-controles_provincia .leyenda-fila .pieza { height: auto; min-height: 23px; white-space: normal; }
+.leyenda-entrada {
+  display: grid; grid-auto-flow: column; grid-template-columns: auto minmax(0, 1fr);
+  align-items: center; gap: 6px; max-width: 100%; color: var(--suave); font-size: 0.76rem;
+}
+.leyenda-entrada span { white-space: normal; overflow-wrap: anywhere; }
+.leyenda-entrada i { width: 11px; height: 11px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--borde-fuerte); }
+.leyenda-entrada b { color: var(--texto); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.leyenda-entrada em { font-style: normal; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 0.64rem; font-weight: 700; background: var(--panel-solido); color: var(--oro); box-shadow: inset 0 0 0 2px var(--oro); }
+.leyenda-entrada .pueblo { width: 7px; height: 7px; border-radius: 50%; background: var(--texto); box-shadow: none; }
 .st-key-barra, .st-key-detalle, .st-key-detalle > div, .st-key-detalle .nota .cifra {
   animation: none;
 }

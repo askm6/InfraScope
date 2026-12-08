@@ -399,16 +399,19 @@ NOMBRES_CLASE = ("Muy recomendable", "Con reservas", "Poco recomendable", "Prote
 
 
 def leyenda_provincia(municipios, estilo):
-    """Arriba, junto a «España»: en una fila, los colores del mapa con cuántos municipios hay de cada uno
-    y qué son los números y los puntos. En fila no tapa la provincia."""
+    """Leyenda provincial con una entrada por categoría y por símbolo."""
     aptos = municipios[municipios["apto"]]
     cuenta = [(aptos["nota"] >= 7).sum(), ((aptos["nota"] >= 5) & (aptos["nota"] < 7)).sum(),
               (aptos["nota"] < 5).sum(),
               (~municipios["apto"]).sum()]
     muestras = [estilo.degradado_tramo(desde, hasta) for desde, hasta in TRAMOS_CLASE] + [estilo.rayado_css()]
-    piezas = "".join(f"<span class='pieza'><i style='background:{muestra}'></i>{nombre}<b>{ui.numero(n, 0)}</b></span>"
+    piezas = "".join(f"<li class='leyenda-entrada'><i aria-hidden='true' style='background:{muestra}'></i>"
+                     f"<span>{nombre}</span><b>{ui.numero(n, 0)}</b></li>"
                      for muestra, nombre, n in zip(muestras, NOMBRES_CLASE, cuenta))
     with st.container(key="leyenda_p"):
-        ui.html(f"<div class='leyenda-fila'><span class='cejilla'>Municipios</span>{piezas}"
-                f"<span class='pieza'><em>1</em>{TOP_PROVINCIA} mejores sitios</span>"   # cortos: la leyenda cabe en una línea
-                "<span class='pieza' title='Los pueblos más grandes de la provincia'><i class='pueblo'></i>Pueblos</span></div>")
+        ui.html("<section class='leyenda-municipios' aria-labelledby='titulo-leyenda-municipios'>"
+                "<div id='titulo-leyenda-municipios' class='cejilla'>Municipios</div>"
+                f"<ul>{piezas}<li class='leyenda-entrada'><em aria-hidden='true'>1</em>"
+                f"<span>{TOP_PROVINCIA} mejores sitios</span></li>"
+                "<li class='leyenda-entrada' title='Los pueblos más grandes de la provincia'>"
+                "<i class='pueblo' aria-hidden='true'></i><span>Pueblos</span></li></ul></section>")
