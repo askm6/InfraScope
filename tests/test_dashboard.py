@@ -124,6 +124,34 @@ def test_pulsar_una_fila_del_ranking_la_abre_en_el_mapa():
     assert at.session_state[estado.PANTALLA] is estado.Pantalla.MAPA
 
 
+def test_inicio_y_volver_conservan_el_proyecto_y_el_tema():
+    at = AppTest.from_file(str(ARRANQUE), default_timeout=180)
+    ajustes = {
+        "inversion": 30,
+        "anios": 15,
+        "refrigeracion": c.Refrigeracion.INMERSION,
+        "prioridad": c.Prioridad.CONECTIVIDAD,
+        CLAVE_ESTILO: Estilo.CLARO,
+    }
+    for clave, valor in ajustes.items():
+        at.session_state[clave] = valor
+    at.session_state[estado.PANTALLA] = estado.Pantalla.RANKING
+    at.run()
+    at.button(key="inicio_espana").click().run()
+    assert not at.exception
+    assert at.session_state[estado.PANTALLA] is estado.Pantalla.MAPA
+    assert at.session_state[estado.PROVINCIA] is None
+    assert {clave: at.session_state[clave] for clave in ajustes} == ajustes
+
+    filas_pulsables(at)[1].click().run()
+    assert at.session_state[estado.PROVINCIA] is not None
+    at.button(key="volver_espana").click().run()
+    assert not at.exception
+    assert at.session_state[estado.PROVINCIA] is None
+    assert at.session_state[estado.MUNICIPIO] is None
+    assert {clave: at.session_state[clave] for clave in ajustes} == ajustes
+
+
 def test_el_mapa_de_espana_escribe_el_nombre_y_la_nota_de_cada_provincia():
     at = arrancar()
     mapa_json = at.get("deck_gl_json_chart")[0].proto.json

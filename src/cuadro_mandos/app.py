@@ -113,7 +113,8 @@ def main():
         tarjetas.top(tabla_provincias, proyecto, estilo)
         datos.precargar_contornos()            # con la pantalla ya dibujada: no retrasa nada de lo que se ve
         return
-    tarjetas.volver()
+    with st.container(key="controles_provincia"):
+        tarjetas.volver()
+        tarjetas.leyenda_provincia(datos.municipios_de(proyecto, elegida), estilo)
     tarjetas.detalle(proyecto, tabla_provincias, estilo)
-    tarjetas.leyenda_provincia(datos.municipios_de(proyecto, st.session_state[estado.PROVINCIA]), estilo)
 

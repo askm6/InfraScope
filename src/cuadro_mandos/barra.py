@@ -3,7 +3,6 @@ botón de modo oscuro/claro. Los parámetros viven en un menú desplegable para 
 toda la pantalla."""
 import math
 from html import escape
-from pathlib import Path
 
 import streamlit as st
 
@@ -13,8 +12,6 @@ from src.cuadro_mandos import estado
 from src.cuadro_mandos import modelos_reales
 from src.cuadro_mandos.datos import Fuente, Proyecto, c
 from src.cuadro_mandos.estilo import CLAVE_ESTILO, Estilo
-
-LOGO = Path(__file__).with_name("assets") / "infrascope-logo.png"
 
 PRIORIDAD = {
     c.Prioridad.EQUILIBRADA: ":material/balance: Equilibrada", c.Prioridad.ENERGIA_VERDE: ":material/eco: Renovable",
@@ -201,7 +198,7 @@ def _menu_proyecto():
     borra su valor y se perdería lo elegido."""
     _iniciar()
     paso = st.session_state[PASO]
-    with st.popover(_resumen()):
+    with st.popover(_resumen(), help="Tu proyecto: inversión, plazo, refrigeración y prioridad"):
         st.html("<style>[class*='st-key-paso_menu_']:not(.st-key-paso_menu_%d),"
                 "[data-testid='stLayoutWrapper']:has(> [class*='st-key-paso_menu_']:not(.st-key-paso_menu_%d))"
                 " { display: none !important; }</style>" % (paso, paso))
@@ -287,15 +284,22 @@ def _mejor_en_vivo(mejor):
             f"con lo que has elegido</small></div><b class='nota'>{ui.numero(mejor['nota'])}</b></div>")
 
 
+def _abrir_mapa():
+    estado.volver_a_espana()
+    st.session_state[estado.PANTALLA] = estado.Pantalla.MAPA
+    st.session_state[f"{estado.PANTALLA}__anterior"] = estado.Pantalla.MAPA
+
+
 def dibujar():
     """Devuelve la pantalla elegida y el proyecto del usuario."""
     with st.container(key="barra", horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
         with st.container(key="isla_marca", horizontal=True, vertical_alignment="center", width="content"):
-            st.image(str(LOGO), width=36, alt="Logo de InfraScope")
-            ui.html("<div class='marca'><div><b>InfraScope</b><small>Centros de datos · España</small></div></div>")
-            pantalla = st.segmented_control(
-                "Pantalla", list(estado.Pantalla), key=estado.PANTALLA, format_func=PANTALLA.get,
-                label_visibility="collapsed", on_change=_sin_vacio, args=(estado.PANTALLA, estado.Pantalla.MAPA))
+            st.button("InfraScope", key="inicio_espana", help="Volver al mapa de España",
+                      type="tertiary", on_click=_abrir_mapa)
+            with st.container(key="nav_vistas", width="content"):
+                pantalla = st.segmented_control(
+                    "Pantalla", list(estado.Pantalla), key=estado.PANTALLA, format_func=PANTALLA.get,
+                    label_visibility="collapsed", on_change=_sin_vacio, args=(estado.PANTALLA, estado.Pantalla.MAPA))
         with st.container(key="isla_ajustes", horizontal=True, vertical_alignment="center", width="content"):
             proyecto = _menu_proyecto()
             _menu_perfil()
@@ -309,7 +313,7 @@ def _menu_perfil():
     abrirlo y volvería al de partida."""
     conectados = sum(modelos_reales.conectado(m) for m in modelos_reales.MODELOS)
     with st.container(key="perfil"):
-        with st.popover(":material/person:", help="Ajustes: datos y apariencia"):
+        with st.popover(":material/tune:", help="Ajustes: datos y apariencia"):
             with st.container(key="ajustes"):
                 ui.html("<div class='ajustes-cabeza'><span class='avatar'>" + ui.icono("person", 20) + "</span>"
                         "<div><b>Ajustes</b><small>Cómo quieres ver la app</small></div></div>"
