@@ -9,6 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from src.cuadro_mandos.datos import c
+from src.cuadro_mandos.idioma import numero, traducir as tr
 
 ICONO_DIMENSION = {
     c.Dimension.ENERGIA: "bolt", c.Dimension.AGUA: "water_drop", c.Dimension.CLIMA: "thermostat",
@@ -38,16 +39,10 @@ def icono(nombre, tamano=18):
     return f"<span class='material-symbols-rounded' style='font-size:{tamano}px'>{nombre}</span>"
 
 
-def numero(valor, decimales=1):
-    """Número con formato español (coma decimal y punto de miles)."""
-    texto = f"{valor:,.{decimales}f}"
-    return texto.replace(",", "§").replace(".", ",").replace("§", ".")
-
-
 def chip(nota, estilo):
     """Veredicto de la nota (muy recomendable, con reservas...) con un punto del color del mapa."""
     s = c.Semaforo.de_nota(nota)
-    return f"<span class='chip'><i style='background:{estilo.hex_nota(nota)}'></i>{escape(s.etiqueta)}</span>"
+    return f"<span class='chip'><i style='background:{estilo.hex_nota(nota)}'></i>{escape(tr(s.etiqueta))}</span>"
 
 
 def seccion(texto, paso=None):
@@ -83,12 +78,12 @@ def barras_dimensiones(fila, pesos, estilo):
         if pd.isna(d["nota_dimension"]):         # modo Real: el modelo no tiene datos de esta dimensión
             filas.append(
                 f"<div class='dim' style='--i:{len(filas)}' title='{escape(dimension.descripcion)}'><div class='ico'>{icono(ICONO_DIMENSION[dimension], 16)}</div>"
-                f"<div><div class='nombre'>{escape(dimension.etiqueta)}<span>sin datos: no cuenta</span></div>"
+                f"<div><div class='nombre'>{escape(tr(dimension.etiqueta))}<span>{tr('sin datos: no cuenta')}</span></div>"
                 f"<div class='pista'><div style='width:0%'></div></div></div><b>—</b></div>")
             continue
         filas.append(
             f"<div class='dim' style='--i:{len(filas)}' title='{escape(dimension.descripcion)}'><div class='ico'>{icono(ICONO_DIMENSION[dimension], 16)}</div>"
-            f"<div><div class='nombre'>{escape(dimension.etiqueta)}<span>pesa {d['peso'] * 100:.0f} %</span></div>"
+            f"<div><div class='nombre'>{escape(tr(dimension.etiqueta))}<span>pesa {d['peso'] * 100:.0f} %</span></div>"
             f"<div class='pista'><div style='width:{d['nota_dimension'] * 10:.0f}%;"
             f"background:{estilo.hex_nota(d['nota_dimension'])}'></div></div></div>"
             f"<b>{numero(d['nota_dimension'])}</b></div>")
@@ -102,8 +97,8 @@ def metrica(etiqueta, valor, unidad):
 
 def pendiente(modelo):
     """Dato que dará un modelo todavía sin hacer: nombre, guion y «pendiente»."""
-    return (f"<span class='pendiente' title='Todavía no está disponible'>"
-            f"{escape(modelo.titulo)} <b>—</b> <i>pendiente</i></span>")
+    return (f"<span class='pendiente' title='{escape(tr('Todavía no está disponible'))}'>"
+            f"{escape(tr(modelo.titulo))} <b>—</b> <i>{tr('pendiente')}</i></span>")
 
 
 def rejilla(piezas):
@@ -115,7 +110,7 @@ def peso(etiqueta, porcentaje, detalle="", marca=None, texto_marca=""):
     y se pinta de aviso: el CPD gastaría más que todo el municipio. `detalle` es opcional (línea pequeña
     bajo la barra). `marca` (0-100) dibuja una rayita en la barra, p. ej. el valor habitual."""
     if porcentaje is None:
-        return (f"<div class='peso'><div class='nombre'>{escape(etiqueta)}<b>sin datos</b></div>"
+        return (f"<div class='peso'><div class='nombre'>{escape(etiqueta)}<b>{tr('sin datos')}</b></div>"
                 f"<div class='pista'><div style='width:0%'></div></div></div>")
     clase = " alto" if porcentaje >= 100 else ""
     rayita = ("" if marca is None else
@@ -164,7 +159,7 @@ def grafica_anual(anios, valores, comprobados, unidad, ancho=300, alto=64):
     continuo = " ".join(puntos[:ultimo + 1])
     discontinuo = " ".join(puntos[ultimo:])
     circulos = "".join(f"<circle cx='{a:.1f}' cy='{b:.1f}' r='2.2'/>" for a, b in zip(x, y))
-    return (f"<div class='grafica'><svg viewBox='0 0 {ancho} {alto}' preserveAspectRatio='none'>"
+    return (f"<div class='grafica'><svg role='img' aria-label='{tr("Datos observados y previsión")}' viewBox='0 0 {ancho} {alto}' preserveAspectRatio='none'>"
             f"<polyline class='real' points='{continuo}'/><polyline class='extrapolado' points='{discontinuo}'/>"
             f"{circulos}</svg><div class='ejes'><span>{anios[0]} · {numero(valores[0], 0)} {escape(unidad)}</span>"
             f"<span>{anios[-1]} · {numero(valores[-1], 0)} {escape(unidad)}</span></div></div>")

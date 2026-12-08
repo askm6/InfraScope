@@ -25,6 +25,9 @@ from src.cuadro_mandos import datos as fuente
 from src.cuadro_mandos import estado
 from src.cuadro_mandos.datos import c
 from src.cuadro_mandos.estilo import UMBRAL_MUY, UMBRAL_RESERVAS, tinta_sobre
+from src.cuadro_mandos.idioma import motivo_del_modelo
+from src.cuadro_mandos.idioma import numero as _texto_nota
+from src.cuadro_mandos.idioma import traducir as tr
 
 VUELO_MS = 750                      # duración del vuelo de la cámara al cambiar de vista (corto: responde antes)
 # Con una provincia abierta, lo que no queda libre para ella: a la derecha la tarjeta, arriba la barra y la
@@ -67,16 +70,12 @@ class DeckCompacto(pdk.Deck):
         return json.dumps(self, sort_keys=True, default=default_serialize, separators=(",", ":"))
 
 
-def _texto_nota(nota):
-    return f"{nota:.1f}".replace(".", ",")
-
-
 def _texto_descarte(motivo):
     """Texto de un municipio sin nota: espacio protegido o, en modo Real, el motivo del modelo de Olalla
     (por ejemplo, «Faltan datos de: energia»)."""
     if not isinstance(motivo, str) or "protegido" in motivo:
-        return "Descartado: espacio protegido"
-    return f"Sin nota: {motivo}"
+        return tr("Descartado: espacio protegido")
+    return tr("Sin nota: {motivo}", motivo=motivo_del_modelo(motivo))
 
 
 # ---------------- España ----------------
@@ -98,10 +97,10 @@ def _datos_provincias(poligonos, ranking, estilo, elegida):
     return tabla.assign(
         color=color,
         titulo=tabla["provincia"].fillna(tabla["codigo_provincia"].map(nombres)),
-        linea1=["Sin nota: ningún municipio tiene datos suficientes" if vacia else
-                f"Nota {_texto_nota(n)} · {c.Semaforo[s].etiqueta}"
+        linea1=[tr("Sin nota: ningún municipio tiene datos suficientes") if vacia else
+                tr("Nota {nota} · {clase}", nota=_texto_nota(n), clase=tr(c.Semaforo[s].etiqueta))
                 for n, s, vacia in zip(tabla["nota"], tabla["semaforo"], sin_nota)],
-        linea2=("Mejor sitio: " + tabla["municipio_recomendado"]).fillna(""))
+        linea2=(tr("Mejor sitio: ") + tabla["municipio_recomendado"]).fillna(""))
 
 
 def capa_provincias(poligonos, ranking, estilo, elegida):
@@ -294,7 +293,7 @@ HALO = 7                            # contorno de las letras (en píxeles del at
 
 
 def _miles(numero):
-    return f"{int(numero):,}".replace(",", ".")
+    return _texto_nota(int(numero), 0)
 
 
 def _y_mercator(lat):
@@ -327,9 +326,11 @@ def _capa_municipios(tabla, contornos, estilo):
     datos = datos.assign(
         color=[estilo.color_relleno(n, a) for n, a in zip(datos["nota"], datos["apto"])],
         titulo=datos["municipio"],
-        linea1=[f"Nota {_texto_nota(n)} · {c.Semaforo.de_nota(n).etiqueta}" if a else _texto_descarte(m)
+        linea1=[tr("Nota {nota} · {clase}", nota=_texto_nota(n), clase=tr(c.Semaforo.de_nota(n).etiqueta))
+                if a else _texto_descarte(m)
                 for n, a, m in zip(datos["nota"], datos["apto"], motivos)],
-        linea2=[f"Puesto {_miles(r)} de España · pulsa para verlo" if a else "Pulsa para verlo en la tarjeta"
+        linea2=[tr("Puesto {puesto} de España · pulsa para verlo", puesto=_miles(r))
+                if a else tr("Pulsa para verlo en la tarjeta")
                 for r, a in zip(datos["ranking"], datos["apto"])])
     columnas = ["codigo_ine", "contorno", "color", "titulo", "linea1", "linea2"]
     return pdk.Layer("PolygonLayer", data=datos[columnas], id=estado.id_capa(Capa.MUNICIPIOS.value),
@@ -450,8 +451,9 @@ def _capas_puestos(top, estilo):
         "tinta": [[*(p.torre_mejor if i == 1 else tinta_sobre(p.etiqueta_texto)), 255] for i in numeros],
         "aro": [[*(p.torre_mejor if i == 1 else p.halo[:3]), 255] for i in numeros],
         "titulo": [f"{i}. {m}" for i, m in zip(numeros, top["municipio"])],
-        "linea1": [f"Nota {_texto_nota(n)} · puesto {_miles(r)} de España" for n, r in zip(top["nota"], top["ranking"])],
-        "linea2": "Pulsa para verlo en la tarjeta"})
+        "linea1": [tr("Nota {nota} · puesto {puesto} de España", nota=_texto_nota(n), puesto=_miles(r))
+                   for n, r in zip(top["nota"], top["ranking"])],
+        "linea2": tr("Pulsa para verlo en la tarjeta")})
     circulos = pdk.Layer("ScatterplotLayer", data=datos, id=estado.id_capa("puestos"), get_position="posicion_mapa",
                          get_radius="radio", radius_units="'pixels'", get_fill_color="relleno",
                          stroked=True, get_line_color="aro", line_width_min_pixels=HALO_PUESTO_PX, pickable=True,
