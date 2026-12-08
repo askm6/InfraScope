@@ -70,3 +70,40 @@ prefijos y permitir los WebSocket de Streamlit. El health check
 puede consultar `/api/live`. Swagger carga `/api/openapi.json` y
 ejecuta las operaciones bajo `/api` con el origen del navegador.
 Las redirecciones relativas conservan el HTTPS externo.
+
+## Traslado de la versión completa al servidor del máster
+
+Paquete local de revisión: `infrascope-msi-2020-v2-completo.zip`
+(`msi-2020-v2`, candidato), con 23 archivos de datos y su manifiesto.
+La huella del archivo, también disponible en el adjunto local
+`.sha256`, es:
+
+```text
+59fb16072b1b2b91a984bd1861bad6bdd34f5048c20ad4cae9bf560889f1bb9e
+```
+
+Tras confirmar el permiso de ejecución y las condiciones de uso del
+paquete en el centro, trasladar el ZIP y el archivo de huella por el
+canal que autorice el centro. Ejecutar en PowerShell dentro de la
+carpeta aislada asignada al proyecto. El ZIP se deja al lado del clon.
+
+```powershell
+git clone https://github.com/askm6/InfraScope.git
+Set-Location InfraScope
+git checkout --detach 899859ad9e2a5be051cb17ba5a88438dfb881259
+py -3.13 -m venv .venv
+$python = ".\.venv\Scripts\python.exe"
+& $python -m pip install -r requirements-api.txt
+& $python instalar_runtime.py ..\infrascope-msi-2020-v2-completo.zip --sha256 59fb16072b1b2b91a984bd1861bad6bdd34f5048c20ad4cae9bf560889f1bb9e --tipo candidato
+& $python comprobar_runtime.py
+& $python -m src.servir_local
+```
+
+En la sesión RDP, abrir `http://127.0.0.1:8504/` y `/api/docs`.
+Comprobar `/api/ready` para identificar los datos, después abrir una
+ficha, cambiar el escenario y descargar el CSV. La escucha local
+permite usar la aplicación desde el navegador del propio servidor.
+Para acceso de otros equipos por la VPN, pedir al centro un proxy
+interno que reenvíe HTTP y WebSocket al mismo puerto. El puerto externo
+y los permisos quedan sujetos a la respuesta del centro.
+Cerrar el proceso con Ctrl+C al terminar la sesión de demostración.

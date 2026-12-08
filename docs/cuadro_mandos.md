@@ -12,17 +12,10 @@ capa Gold del Data Lake (ver [data_lake.md](data_lake.md)) y solo aplica lo que 
 
 ## Cómo se arranca
 
-Desde la raíz del repositorio, con el entorno ya preparado (ver el README):
-
-```powershell
-python -m src.cuadro_mandos.preparar_datos
-streamlit run src/dashboard.py
-```
-
-La primera orden solo hace falta una vez, o cuando cambien los datos de Gold: tarda unos 12
-segundos. La segunda abre la app en el navegador (por defecto en `http://localhost:8501`). Si se
-abre la app sin haber preparado los datos, en vez del mapa sale una tarjeta «Faltan los datos del
-mapa» con esa orden y los archivos que no encuentra.
+Sigue el [arranque integrado](api-local.md) para instalar el paquete
+versionado y abrir la aplicación en `http://127.0.0.1:8504/`.
+Si faltan datos, el comprobador identifica los recursos ausentes.
+La regeneración con `src.cuadro_mandos.preparar_datos` se reserva al desarrollo.
 
 ## De dónde salen los datos
 
@@ -358,3 +351,25 @@ que funcionará el CPD: ese horizonte es la vida útil de `config/config.yaml` (
 razonables (`barra._plazos_posibles`): no menos que el payback más corto del simulador entre las refrigeraciones,
 redondeado hacia arriba (`modelos_reales.plazo_minimo_anios`; con la config actual, unos 8 años), ni más que la
 vida útil. El payback casi no depende de la inversión, porque ingresos y costes crecen con la potencia.
+
+## Manual breve y recorrido de demostración
+
+1. Abre `http://127.0.0.1:8504/` con el paquete completo instalado.
+   En **Tu proyecto**, anota inversión, plazo objetivo, refrigeración y
+   perfil. El plazo de recuperación y la vida útil son conceptos distintos.
+2. En **Mapa**, selecciona Madrid y abre un municipio. Explica la nota,
+   el origen de la ubicación recomendada y las marcas de datos estimados
+   o insuficientes. Volver conserva el escenario.
+3. Cambia la refrigeración en **Tu proyecto**, manteniendo los demás
+   parámetros, y vuelve a la ficha. Compara los consumos mostrados.
+   Si el dato territorial no está disponible, tampoco lo está el porcentaje
+   de impacto sobre ese territorio.
+4. Abre **Ranking**, aplica un filtro de comunidad y descarga el CSV.
+   Muestra el filtro y coteja un municipio y su nota con lo que aparece
+   en pantalla.
+5. Para la defensa del modelo, muestra la tabla de [modelos](modelos.md).
+   Distingue la puntuación territorial del parecido a municipios con un
+   CPD registrado. El candidato gaussiano se evalúa fuera del dashboard
+   con provincias separadas y una etiqueta de presencia registrada.
+   Su mejor F1 al corte fijado convive con una menor AP de validación.
+   En la grabación indica el commit y el paquete candidato `msi-2020-v2`.
