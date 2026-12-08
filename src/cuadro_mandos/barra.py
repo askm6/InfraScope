@@ -12,6 +12,7 @@ from src.cuadro_mandos import estado
 from src.cuadro_mandos import modelos_reales
 from src.cuadro_mandos.datos import Fuente, Proyecto, c
 from src.cuadro_mandos.estilo import CLAVE_ESTILO, Estilo
+from src.cuadro_mandos.idioma import CLAVE_IDIOMA, traducir as tr
 
 PRIORIDAD = {
     c.Prioridad.EQUILIBRADA: ":material/balance: Equilibrada", c.Prioridad.ENERGIA_VERDE: ":material/eco: Renovable",
@@ -22,6 +23,11 @@ PRIORIDAD_CORTA = {p: texto.split(": ", 1)[1] for p, texto in PRIORIDAD.items()}
 PANTALLA = {estado.Pantalla.MAPA: ":material/public: Mapa", estado.Pantalla.RANKING: ":material/leaderboard: Ranking"}
 INVERSION, ANIOS, REFRIGERACION, PRIORIDAD_CLAVE = "inversion", "anios", "refrigeracion", "prioridad"
 DEFECTO = {INVERSION: 20, ANIOS: 10, REFRIGERACION: c.Refrigeracion.EVAPORATIVA, PRIORIDAD_CLAVE: c.Prioridad.EQUILIBRADA}
+
+
+def _opcion(texto):
+    icono, etiqueta = texto.split(": ", 1)
+    return f"{icono}: {tr(etiqueta)}"
 
 
 def _sin_vacio(clave, defecto):
@@ -98,8 +104,9 @@ def _resumen():
     """Texto del botón del proyecto (en Markdown): la etiqueta «Tu proyecto» (va como código para darle forma
     de etiqueta con CSS) y lo principal, la inversión y los años (la refrigeración y la prioridad se ven al
     abrirlo: en la barra había demasiada información)."""
-    return (f"`Tu proyecto` :material/payments: **{ui.numero(_actual(INVERSION), 0)} M€** "
-            f":material/event: **recuperar en {_actual(ANIOS)} años**")
+    plazo = tr("recuperar en {anios} años", anios=_actual(ANIOS))
+    return (f"`{tr('Tu proyecto')}` :material/payments: **{ui.numero(_actual(INVERSION), 0)} M€** "
+            f":material/event: **{plazo}**")
 
 
 def _ir_a(paso):
@@ -112,10 +119,10 @@ def _cabeza_paso(numero):
     barras = "".join(f"<i class='{'hecho' if i < numero else 'actual' if i == numero else ''}'></i>"
                      for i in range(TOTAL_PASOS))
     final = numero >= TOTAL_PASOS
-    contador = "Listo" if final else f"Paso {numero + 1} de {TOTAL_PASOS}"
-    pregunta = "Tu resultado" if final else PREGUNTAS[numero]
-    ayuda = ("Esto es lo que sale con lo que has elegido. El mapa ya está al día: puedes cerrar esta ventana."
-             if final else AYUDAS[numero])
+    contador = tr("Listo") if final else tr("Paso {paso} de {total}", paso=numero + 1, total=TOTAL_PASOS)
+    pregunta = tr("Tu resultado" if final else PREGUNTAS[numero])
+    ayuda = tr("Esto es lo que sale con lo que has elegido. El mapa ya está al día: puedes cerrar esta ventana."
+               if final else AYUDAS[numero])
     return (f"<div class='asistente-cabeza'><div class='progreso'>{barras}</div><span class='cejilla'>{contador}</span></div>"
             f"<div class='asistente-pregunta'>{pregunta}</div><p class='asistente-ayuda'>{ayuda}</p>")
 
@@ -126,7 +133,7 @@ def _cifra_grande(valor, unidad, pie=""):
 
 
 def _coma(numero, decimales=2):
-    return f"{numero:.{decimales}f}".replace(".", ",")
+    return ui.numero(numero, decimales)
 
 
 def _nivel(valor, valores):
@@ -138,7 +145,7 @@ def _nivel(valor, valores):
 def _medidor(icono, nombre, nivel):
     puntos = "".join(f"<i class='{'si' if i < nivel else ''}'></i>" for i in range(PUNTOS_MEDIDOR))
     return (f"<span class='medidor {nombre.lower()}' title='{nivel} de {PUNTOS_MEDIDOR}'>{ui.icono(icono, 15)}"
-            f"{nombre}<span class='puntos'>{puntos}</span></span>")
+            f"{tr(nombre)}<span class='puntos'>{puntos}</span></span>")
 
 
 def _info_refrigeracion(refrigeracion):
@@ -146,29 +153,29 @@ def _info_refrigeracion(refrigeracion):
     todas = list(c.Refrigeracion)
     luz = _nivel(refrigeracion.pue, [r.pue for r in todas])
     agua = _nivel(refrigeracion.wue_l_kwh, [r.wue_l_kwh for r in todas])
-    return (f"<div class='info-refrigeracion'><p><b>{escape(refrigeracion.etiqueta)}.</b> "
-            f"{REFRIGERACION_TEXTO[refrigeracion]}</p><div class='medidores'>{_medidor('bolt', 'Luz', luz)}"
+    return (f"<div class='info-refrigeracion'><p><b>{escape(tr(refrigeracion.etiqueta))}.</b> "
+            f"{tr(REFRIGERACION_TEXTO[refrigeracion])}</p><div class='medidores'>{_medidor('bolt', 'Luz', luz)}"
             f"{_medidor('water_drop', 'Agua', agua)}<small>PUE {_coma(refrigeracion.pue)} · "
-            f"{_coma(refrigeracion.wue_l_kwh)} L de agua por kWh</small></div></div>")
+            f"{_coma(refrigeracion.wue_l_kwh)} {tr('L de agua por kWh')}</small></div></div>")
 
 
 def _pesos(prioridad):
-    with st.expander("Ajustar a mano el peso de cada criterio", icon=":material/tune:"):
+    with st.expander(tr("Ajustar a mano el peso de cada criterio"), icon=":material/tune:"):
         pesos = {}
         for d, p in prioridad.pesos.items():
             clave = f"peso_{prioridad.name}_{d.name}"
             st.session_state.setdefault(clave, round(p * 100))
             actual = st.session_state[clave]
-            pesos[d] = st.slider(f":material/{ui.ICONO_DIMENSION[d]}: {d.etiqueta} · {actual} %",
+            pesos[d] = st.slider(f":material/{ui.ICONO_DIMENSION[d]}: {tr(d.etiqueta)} · {actual} %",
                                   0, 100, key=clave)
     return c.normalizar_pesos(pesos)
 
 
 def _lo_que_mas_pesa(pesos):
     primeros = sorted(pesos.items(), key=lambda par: -par[1])[:CRITERIOS_EN_LA_PISTA]
-    fichas = "".join(f"<span class='ficha'>{ui.icono(ui.ICONO_DIMENSION[d], 14)}{d.etiqueta}<b>{p * 100:.0f} %</b></span>"
+    fichas = "".join(f"<span class='ficha'>{ui.icono(ui.ICONO_DIMENSION[d], 14)}{tr(d.etiqueta)}<b>{p * 100:.0f} %</b></span>"
                      for d, p in primeros)
-    return f"<div class='lo-que-pesa'><span>Lo que más pesa</span>{fichas}</div>"
+    return f"<div class='lo-que-pesa'><span>{tr('Lo que más pesa')}</span>{fichas}</div>"
 
 
 def _datos_cpd(proyecto):
@@ -177,9 +184,9 @@ def _datos_cpd(proyecto):
     piezas = [("bolt", ui.numero(proyecto.potencia_mw), "MW"),
               ("electric_meter", ui.numero(proyecto.energia_gwh_anual), "GWh/año"),
               ("water_drop", ui.numero(agua_m3 / 1000), "mil m³/año")]
-    return ("<div class='datos-cpd'><span class='cejilla'>Tu centro de datos</span>" + "".join(
-        f"<span>{ui.icono(icono, 15)}<b>{valor}</b> {unidad}</span>" for icono, valor, unidad in piezas)
-        + "<small>estimación orientativa</small></div>")
+    return (f"<div class='datos-cpd'><span class='cejilla'>{tr('Tu centro de datos')}</span>" + "".join(
+        f"<span>{ui.icono(icono, 15)}<b>{valor}</b> {tr(unidad)}</span>" for icono, valor, unidad in piezas)
+        + f"<small>{tr('estimación orientativa')}</small></div>")
 
 
 def _restablecer():
@@ -198,49 +205,52 @@ def _menu_proyecto():
     borra su valor y se perdería lo elegido."""
     _iniciar()
     paso = st.session_state[PASO]
-    with st.popover(_resumen(), help="Tu proyecto: inversión, plazo, refrigeración y prioridad"):
+    with st.popover(_resumen(), help=tr("Tu proyecto: inversión, plazo, refrigeración y prioridad")):
         st.html("<style>[class*='st-key-paso_menu_']:not(.st-key-paso_menu_%d),"
                 "[data-testid='stLayoutWrapper']:has(> [class*='st-key-paso_menu_']:not(.st-key-paso_menu_%d))"
                 " { display: none !important; }</style>" % (paso, paso))
         with st.container(horizontal=True, key="menu_arriba"):
-            ui.html("<span class='cejilla'>Tu proyecto</span>")
-            st.button("Restablecer", icon=":material/restart_alt:", type="tertiary", key="restablecer",
-                      on_click=_restablecer, help="Volver a los valores de partida y al primer paso")
+            ui.html(f"<span class='cejilla'>{tr('Tu proyecto')}</span>")
+            st.button(tr("Restablecer"), icon=":material/restart_alt:", type="tertiary", key="restablecer",
+                      on_click=_restablecer, help=tr("Volver a los valores de partida y al primer paso"))
         with st.container(key="paso_menu_0"):
+            potencia = ui.numero(_actual(INVERSION) / c.MEUR_POR_MW)
             ui.html(_cabeza_paso(0) + _cifra_grande(ui.numero(_actual(INVERSION), 0), "M€",
-                                                     f"unos {ui.numero(_actual(INVERSION) / c.MEUR_POR_MW)} MW de potencia"))
+                                                     tr("unos {potencia} MW de potencia", potencia=potencia)))
             # value= con el valor actual: el contenido del menú no se monta en el navegador hasta abrirlo, y el
             # deslizador arrancaba en su mínimo (5 M€); al tocar otra cosa del menú lo mandaba y la inversión se perdía
-            inversion = st.select_slider("Inversión inicial", PARADAS_INVERSION, value=_actual(INVERSION), key=INVERSION,
+            inversion = st.select_slider(tr("Inversión inicial"), PARADAS_INVERSION, value=_actual(INVERSION), key=INVERSION,
                                          format_func=lambda v: f"{ui.numero(v, 0)} M€", label_visibility="collapsed")
-            ui.html("<div class='escala'><span>5 M€</span><span>pequeño · mediano · grande</span><span>1.000 M€</span></div>")
+            ui.html(f"<div class='escala'><span>5 M€</span><span>{tr('pequeño · mediano · grande')}</span>"
+                    f"<span>{ui.numero(1000, 0)} M€</span></div>")
         with st.container(key="paso_menu_1"):
-            ui.html(_cabeza_paso(1) + _cifra_grande(_actual(ANIOS), "años"))
+            ui.html(_cabeza_paso(1) + _cifra_grande(_actual(ANIOS), tr("años")))
             plazos = _plazos_posibles()
             actual = _actual(ANIOS)
             # value= con el valor actual (como la inversión); si ya no es un plazo posible, el más cercano
-            anios = st.select_slider("Plazo para recuperar la inversión", plazos,
+            anios = st.select_slider(tr("Plazo para recuperar la inversión"), plazos,
                                      value=min(plazos, key=lambda a: abs(a - actual)), key=ANIOS,
-                                     format_func=lambda v: f"{v} años", label_visibility="collapsed")
-            ui.html(f"<div class='escala'><span>{plazos[0]} años</span><span>más rápido · más tranquilo</span>"
-                    f"<span>{plazos[-1]} años</span></div>")
+                                     format_func=lambda v: tr("{anios} años", anios=v), label_visibility="collapsed")
+            minimo, maximo = (tr("{anios} años", anios=plazo) for plazo in (plazos[0], plazos[-1]))
+            ui.html(f"<div class='escala'><span>{minimo}</span><span>{tr('más rápido · más tranquilo')}</span>"
+                    f"<span>{maximo}</span></div>")
         with st.container(key="paso_menu_2"):
             ui.html(_cabeza_paso(2))
             refrigeracion = st.pills(
-                "Refrigeración", list(c.Refrigeracion), key=REFRIGERACION, label_visibility="collapsed",
-                format_func=lambda r: f":material/{REFRIGERACION_ICONO[r]}: {r.etiqueta.split(' ')[0]}",
+                tr("Refrigeración"), list(c.Refrigeracion), key=REFRIGERACION, label_visibility="collapsed",
+                format_func=lambda r: f":material/{REFRIGERACION_ICONO[r]}: {tr(r.etiqueta).split(' (')[0]}",
                 on_change=_sin_vacio, args=(REFRIGERACION, DEFECTO[REFRIGERACION])) or DEFECTO[REFRIGERACION]
             ui.html(_info_refrigeracion(refrigeracion))
         with st.container(key="paso_menu_3"):
             ui.html(_cabeza_paso(3))
-            prioridad = st.pills("Prioridad", list(c.Prioridad), format_func=PRIORIDAD.get, key=PRIORIDAD_CLAVE,
+            prioridad = st.pills(tr("Prioridad"), list(c.Prioridad), format_func=lambda p: _opcion(PRIORIDAD[p]), key=PRIORIDAD_CLAVE,
                                  label_visibility="collapsed", on_change=_sin_vacio,
                                  args=(PRIORIDAD_CLAVE, DEFECTO[PRIORIDAD_CLAVE])) or DEFECTO[PRIORIDAD_CLAVE]
             pista = st.empty()
             pesos = _pesos(prioridad)
             with pista:
-                ui.html(f"<div class='info-refrigeracion'><p><b>{escape(PRIORIDAD_CORTA[prioridad])}.</b> "
-                        f"{PRIORIDAD_TEXTO[prioridad]}</p>{_lo_que_mas_pesa(modelos_reales.pesos_de_la_nota(pesos))}</div>")
+                ui.html(f"<div class='info-refrigeracion'><p><b>{escape(tr(PRIORIDAD_CORTA[prioridad]))}.</b> "
+                        f"{tr(PRIORIDAD_TEXTO[prioridad])}</p>{_lo_que_mas_pesa(modelos_reales.pesos_de_la_nota(pesos))}</div>")
         proyecto = Proyecto(inversion, anios, refrigeracion, datos.pesos_como_tupla(pesos), fuente=_fuente())
         with st.container(key="paso_menu_4"):
             try:
@@ -248,40 +258,42 @@ def _menu_proyecto():
             except modelos_reales.ModelosPendientes as faltan:        # modo Real sin los modelos
                 mejor = _sin_resultado(faltan.pendientes)
             ui.html(_cabeza_paso(4) + mejor)
-            ui.html("<span class='cejilla'>Lo que has elegido · pulsa para cambiarlo</span>")
+            ui.html(f"<span class='cejilla'>{tr('Lo que has elegido · pulsa para cambiarlo')}</span>")
             with st.container(horizontal=True, key="tu_eleccion"):
-                eleccion = (f":material/payments: {ui.numero(inversion, 0)} M€", f":material/event: {anios} años",
-                            f":material/{REFRIGERACION_ICONO[refrigeracion]}: {refrigeracion.etiqueta.split(' (')[0]}",
-                            PRIORIDAD[prioridad])
+                plazo = tr("{anios} años", anios=anios)
+                eleccion = (f":material/payments: {ui.numero(inversion, 0)} M€", f":material/event: {plazo}",
+                            f":material/{REFRIGERACION_ICONO[refrigeracion]}: {tr(refrigeracion.etiqueta).split(' (')[0]}",
+                            _opcion(PRIORIDAD[prioridad]))
                 for i, texto in enumerate(eleccion):
                     st.button(texto, key=f"ir_paso_{i}", on_click=_ir_a, args=(i,))
             ui.html(_datos_cpd(proyecto))
         with st.container(horizontal=True, key="menu_navegacion"):
             if paso < TOTAL_PASOS:
-                st.button("Atrás", icon=":material/arrow_back:", key="menu_atras", disabled=paso == 0,
+                st.button(tr("Atrás"), icon=":material/arrow_back:", key="menu_atras", disabled=paso == 0,
                           on_click=_ir_a, args=(paso - 1,))
-                st.button("Ver resultado" if paso == TOTAL_PASOS - 1 else "Siguiente", icon=":material/arrow_forward:",
+                st.button(tr("Ver resultado" if paso == TOTAL_PASOS - 1 else "Siguiente"), icon=":material/arrow_forward:",
                           icon_position="right", type="primary", key="menu_siguiente", on_click=_ir_a, args=(paso + 1,))
             else:
-                st.button("Cambiar algo", icon=":material/arrow_back:", key="menu_atras", on_click=_ir_a,
+                st.button(tr("Cambiar algo"), icon=":material/arrow_back:", key="menu_atras", on_click=_ir_a,
                           args=(TOTAL_PASOS - 1,))
     return proyecto
 
 
 def _sin_resultado(pendientes):
     """En modo Real, mientras falten modelos: no hay mejor sitio (no se inventa)."""
-    faltan = " y ".join(m.nombre for m in pendientes)
+    faltan = tr(" y ").join(escape(tr(m.nombre)) for m in pendientes)
     return (f"<div class='mejor-vivo pendiente'><span class='trofeo'>{ui.icono('hourglass_top', 20)}</span>"
-            f"<div><span class='cejilla'>Modo real</span><b>Aún sin resultado</b><small>Falta conectar {faltan}."
+            f"<div><span class='cejilla'>{tr('Modo real')}</span><b>{tr('Aún sin resultado')}</b>"
+            f"<small>{tr('Falta conectar {modelos}.', modelos=faltan)}"
             "</small></div></div>")
 
 
 def _mejor_en_vivo(mejor):
     """El mejor sitio con lo elegido (el ranking está en caché por proyecto: el mapa lo reutiliza)."""
     return (f"<div class='mejor-vivo'><span class='trofeo'>{ui.icono('trophy', 20)}</span>"
-            f"<div><span class='cejilla'>El mejor sitio para tu centro de datos</span>"
+            f"<div><span class='cejilla'>{tr('El mejor sitio para tu centro de datos')}</span>"
             f"<b>{escape(mejor['municipio_recomendado'])}</b><small>{escape(mejor['provincia'])} · "
-            f"con lo que has elegido</small></div><b class='nota'>{ui.numero(mejor['nota'])}</b></div>")
+            f"{tr('con lo que has elegido')}</small></div><b class='nota'>{ui.numero(mejor['nota'])}</b></div>")
 
 
 def _abrir_mapa():
@@ -294,12 +306,13 @@ def dibujar():
     """Devuelve la pantalla elegida y el proyecto del usuario."""
     with st.container(key="barra", horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
         with st.container(key="isla_marca", horizontal=True, vertical_alignment="center", width="content"):
-            st.button("InfraScope", key="inicio_espana", help="Volver al mapa de España",
+            st.button("InfraScope", key="inicio_espana", help=tr("Volver al mapa de España"),
                       type="tertiary", on_click=_abrir_mapa)
             with st.container(key="nav_vistas", width="content"):
                 pantalla = st.segmented_control(
-                    "Pantalla", list(estado.Pantalla), key=estado.PANTALLA, format_func=PANTALLA.get,
-                    label_visibility="collapsed", on_change=_sin_vacio, args=(estado.PANTALLA, estado.Pantalla.MAPA))
+                    tr("Pantalla"), list(estado.Pantalla), key=estado.PANTALLA,
+                    format_func=lambda p: _opcion(PANTALLA[p]), label_visibility="collapsed",
+                    on_change=_sin_vacio, args=(estado.PANTALLA, estado.Pantalla.MAPA))
         with st.container(key="isla_ajustes", horizontal=True, vertical_alignment="center", width="content"):
             proyecto = _menu_proyecto()
             _menu_perfil()
@@ -313,14 +326,17 @@ def _menu_perfil():
     abrirlo y volvería al de partida."""
     conectados = sum(modelos_reales.conectado(m) for m in modelos_reales.MODELOS)
     with st.container(key="perfil"):
-        with st.popover(":material/tune:", help="Ajustes: datos y apariencia"):
+        with st.popover(":material/tune:", help=tr("Ajustes: datos y apariencia")):
             with st.container(key="ajustes"):
                 ui.html("<div class='ajustes-cabeza'><span class='avatar'>" + ui.icono("person", 20) + "</span>"
-                        "<div><b>Ajustes</b><small>Cómo quieres ver la app</small></div></div>"
-                        "<span class='cejilla'>Datos</span>")
-                nota = f"Con los modelos del proyecto: {conectados} de {len(modelos_reales.MODELOS)} modelos conectados."
-                ui.html(f"<p class='ajustes-nota'>{nota}</p><span class='cejilla'>Apariencia de la web</span>")
-                st.segmented_control("Modo", list(Estilo), key=CLAVE_ESTILO, default=Estilo.actual(),
-                                     format_func=lambda e: f"{e.icono} {e.etiqueta}", label_visibility="collapsed",
+                        f"<div><b>{tr('Ajustes')}</b><small>{tr('Cómo quieres ver la app')}</small></div></div>"
+                        f"<span class='cejilla'>{tr('Datos')}</span>")
+                nota = tr("Con los modelos del proyecto: {n} de {total} modelos conectados.",
+                          n=conectados, total=len(modelos_reales.MODELOS))
+                ui.html(f"<p class='ajustes-nota'>{nota}</p><span class='cejilla'>{tr('Apariencia de la web')}</span>")
+                st.segmented_control(tr("Modo"), list(Estilo), key=CLAVE_ESTILO, default=Estilo.actual(),
+                                     format_func=lambda e: f"{e.icono} {tr(e.etiqueta)}", label_visibility="collapsed",
                                      on_change=_sin_vacio, args=(CLAVE_ESTILO, Estilo.OSCURO))
-                st.caption("Claro: fondo luminoso · Oscuro: fondo oscuro")
+                st.caption(tr("Claro: fondo luminoso · Oscuro: fondo oscuro"))
+                st.radio(tr("Idioma"), ("es", "en"), index=0, key=CLAVE_IDIOMA,
+                         horizontal=True, format_func={"es": "Español", "en": "English"}.get)

@@ -18,6 +18,7 @@ from src.cuadro_mandos import barra
 from src.cuadro_mandos import contrato
 from src.cuadro_mandos import datos
 from src.cuadro_mandos import estado
+from src.cuadro_mandos.idioma import traducir as tr
 from src.cuadro_mandos import mapa
 from src.cuadro_mandos import modelos_reales
 from src.cuadro_mandos import pantalla
@@ -76,17 +77,17 @@ def dibujar_mapa(proyecto, tabla_provincias, estilo, en_mapa, tamano):
 
 
 def main():
-    st.set_page_config(page_title="InfraScope · Dónde construir tu centro de datos", page_icon=":material/dns:",
+    st.set_page_config(page_title=tr("InfraScope · Dónde construir tu centro de datos"), page_icon=":material/dns:",
                        layout="wide", initial_sidebar_state="collapsed")
     estilo = Estilo.actual()
     inyectar_css(estilo)
     errores, _ = comprobar(contrato.RAIZ)
     if errores:
         logging.getLogger(__name__).error("Paquete de datos: %s", "; ".join(errores))
-        st.error(
+        st.error(tr(
             "InfraScope no puede cargar los datos necesarios. "
             "Pide a la persona responsable que revise el paquete de datos."
-        )
+        ))
         return
     estado.iniciar()
     estado.leer_clic()
@@ -103,7 +104,7 @@ def main():
         # Provincia sin ningún municipio con nota (p. ej. Ceuta o Melilla con el modelo de Olalla): no hay
         # ficha que enseñar, así que se vuelve a España y se dice por qué
         estado.volver_a_espana()
-        st.toast("Esa provincia no tiene nota: ningún municipio tiene datos suficientes.", icon=":material/info:")
+        st.toast(tr("Esa provincia no tiene nota: ningún municipio tiene datos suficientes."), icon=":material/info:")
     en_mapa = vista is estado.Pantalla.MAPA
     dibujar_mapa(proyecto, tabla_provincias, estilo, en_mapa, tamano)
     if not en_mapa:
