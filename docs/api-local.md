@@ -13,6 +13,9 @@ La API es una ampliación solicitada fuera del enunciado original.
 
 Las rutas de cálculo aceptan `inversion_meur`, `anios`, `refrigeracion`
 y `prioridad`. Sus valores predeterminados son los de la interfaz.
+`prioridad` selecciona uno de los perfiles predefinidos del dashboard.
+La API todavía no admite pesos personalizados. Para comparar ambas
+salidas, usa el mismo perfil sin modificar sus pesos en la interfaz.
 Las unidades van en las claves de respuesta y los resultados ausentes
 son `null`. Un código de municipio desconocido devuelve 404. Una entrada
 inválida devuelve 422. Las respuestas incluyen el escenario y el tipo
@@ -24,6 +27,10 @@ Con un paquete instalado, usa Python 3.13 y un entorno local:
 python -m pip install -r requirements-api.txt
 python -m src.servir_local
 ```
+
+`requirements.txt` instala las dependencias del dashboard. Para el
+arranque integrado, instala `requirements-api.txt`, que añade las de
+la API y fija Streamlit a la versión probada.
 
 Consulta `http://127.0.0.1:8504/` y `/api/docs` en la misma URL base.
 El arranque local usa siempre 8504 aunque exista una variable `PORT`.
@@ -51,7 +58,9 @@ la misma opción. Streamlit 1.68 omite el ofrecimiento de instalar
 skills en ese modo y el navegador se abre manualmente.
 
 Para un futuro servicio web en Render, el comando de inicio previsto
-es `python -m src.servir_local --render`. Escucha en `0.0.0.0`
+es `python -m src.servir_local --render`. Durante la compilación, instala
+`requirements-api.txt` e instala el ZIP autorizado siguiendo la sección
+«Instalar un paquete versionado» del README. El arranque escucha en `0.0.0.0`
 y requiere que `PORT` esté definido. El proxy debe conservar los
 prefijos y permitir los WebSocket de Streamlit. El health check
 puede consultar `/api/live`. Swagger carga `/api/openapi.json` y

@@ -305,6 +305,11 @@ En Render gratuito, las escrituras realizadas durante la ejecución son
 efímeras. Comprueba las cuotas antes de activar el servicio.
 [Documentación de Render sobre el plan gratuito](https://render.com/docs/free).
 
+Si necesitas el dashboard y Swagger en la misma URL, sigue el
+[arranque integrado](docs/api-local.md). Ese arranque requiere
+`requirements-api.txt`, con la versión de Streamlit fijada para
+su integración ASGI experimental.
+
 #### Servidor del centro
 
 Desde fuera del centro, «Infraestructura-5» indica conectarse primero a la
