@@ -23,6 +23,14 @@ app = FastAPI(
 )
 Refrigeracion = StrEnum("Refrigeracion", [m.name for m in contrato.Refrigeracion])
 Prioridad = StrEnum("Prioridad", [m.name for m in contrato.Prioridad])
+RESULTADOS_MUNICIPIO = (
+    "codigo_ine", "municipio", "codigo_provincia", "provincia", "ccaa",
+    "latitud", "longitud", "nota", "ranking", "semaforo", "apto",
+    "motivo_descarte", "sitio_poligono", "sitio_hectareas", "sitio_latitud",
+    "sitio_longitud", "coste_operativo_meur", "van_meur", "tir_pct",
+    "anios_recuperacion", "probabilidad_cpd",
+    *(dimension.columna for dimension in contrato.Dimension),
+)
 
 
 def escenario(
@@ -100,7 +108,8 @@ def municipio(
         raise HTTPException(404, "Municipio desconocido")
     ficha = modelos_reales.ficha_del_municipio(filas.iloc[0], proyecto)
     ficha["refrigeracion"] = proyecto.refrigeracion.name
-    valores = json.loads(filas.to_json(orient="records"))[0]
+    columnas = [nombre for nombre in RESULTADOS_MUNICIPIO if nombre in filas.columns]
+    valores = json.loads(filas[columnas].to_json(orient="records"))[0]
     return {
         "escenario": parametros, "paquete": runtime, "municipio": valores,
         "ficha": json.loads(pd.Series(ficha, dtype=object).to_json(date_format="iso")),
