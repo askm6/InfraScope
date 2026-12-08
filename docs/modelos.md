@@ -548,3 +548,32 @@ Huellas SHA-256 de las entradas de `msi-2020-v2` utilizadas:
 
 - `data/gold/tabla_integrada.parquet`: `f7ae8402a51ae5ea6e73bd7e4c2f4ba071414d8c23b9c3be17dfb540c762c864`.
 - `data/processed/objetivo_cpd.csv`: `98a1d49077c25546a60c148b39639beb679fef13af0843027f7465dff6425fa9`.
+
+### Incorporar el modelo de Pol (pendiente)
+
+El tercer candidato debe exponer un estimador clonable de scikit-learn
+con `predict_proba` y la clase positiva `1`. Si requiere imputación,
+selección o escalado, se incluye dentro de su pipeline. Acordar la
+configuración definitiva con validación cruzada antes de abrir prueba.
+
+1. Usar el mismo commit base, configuración y las dos huellas de
+   `msi-2020-v2` ya publicadas en esta sección. No usar la etiqueta solo OSM.
+2. Cargar `datos = cargar_conjunto(ruta_objetivo)` y construir
+   `division = dividir(datos)`. Comprobar semilla 42, cinco pliegues
+   provinciales y 10 positivos en la prueba de 1.652 municipios.
+3. Ejecutar `evaluar_modelo(modelo_pol, datos, nombre="modelo_pol",
+   division=division)` con el umbral común 0,5. Obtener la misma tabla
+   usando `resumir_resultados`. A partir de cada fila de prueba,
+   `VP = round(exhaustividad * con_cpd)`,
+   `FP = predichos_con_cpd - VP`,
+   `FN = con_cpd - VP` y `VN = municipios - VP - FP - FN`.
+4. Añadir la fila a la comparación existente. Conservar los resultados
+   publicados de los otros candidatos si coinciden entradas, partición,
+   configuración y versiones del entorno. Usar la AP media de validación
+   como criterio principal y consignar por separado prueba y limitaciones.
+
+El candidato gaussiano estima parecido a municipios con un CPD registrado.
+La presencia registrada no mide la viabilidad de construir otro CPD.
+Su F1 de prueba mejora frente a la logística al corte acordado, pero
+su AP de validación es menor. El modelo del dashboard sigue siendo el
+publicado por Olalla.
