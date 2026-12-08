@@ -290,24 +290,16 @@ def _abrir_mapa():
     st.session_state[f"{estado.PANTALLA}__anterior"] = estado.Pantalla.MAPA
 
 
-def _alternar_pantalla(destino):
-    st.session_state[estado.PANTALLA] = destino
-    st.session_state[f"{estado.PANTALLA}__anterior"] = destino
-
-
 def dibujar():
     """Devuelve la pantalla elegida y el proyecto del usuario."""
     with st.container(key="barra", horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
         with st.container(key="isla_marca", horizontal=True, vertical_alignment="center", width="content"):
             st.button("InfraScope", key="inicio_espana", help="Volver al mapa de España",
                       type="tertiary", on_click=_abrir_mapa)
-            with st.container(key="nav_amplia", width="content"):
+            with st.container(key="nav_vistas", width="content"):
                 pantalla = st.segmented_control(
                     "Pantalla", list(estado.Pantalla), key=estado.PANTALLA, format_func=PANTALLA.get,
                     label_visibility="collapsed", on_change=_sin_vacio, args=(estado.PANTALLA, estado.Pantalla.MAPA))
-            destino = estado.Pantalla.RANKING if pantalla is estado.Pantalla.MAPA else estado.Pantalla.MAPA
-            st.button(PANTALLA[destino], key="nav_compacta", help=f"Abrir {destino.value}",
-                      type="tertiary", on_click=_alternar_pantalla, args=(destino,))
         with st.container(key="isla_ajustes", horizontal=True, vertical_alignment="center", width="content"):
             proyecto = _menu_proyecto()
             _menu_perfil()

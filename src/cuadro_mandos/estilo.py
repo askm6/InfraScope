@@ -994,7 +994,27 @@ _RESPONSIVE = """
 /* ================= Pantallas pequeñas y accesibilidad ================= */
 /* El mapa sigue siendo el fondo; los paneles pasan a ocupar el ancho disponible. */
 .st-key-barra { flex-wrap: nowrap !important; }
-.st-key-nav_compacta { display: none !important; }
+.st-key-controles_provincia {
+  position: fixed !important; z-index: 20; top: var(--arriba); left: var(--m);
+  right: calc(var(--m) + var(--ancho-ficha) + 10px); width: auto !important;
+  display: grid !important; grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start; gap: 8px !important;
+}
+:root { --ancho-ficha: 380px; }
+.st-key-detalle { width: var(--ancho-ficha) !important; }
+.st-key-controles_provincia :is(.st-key-volver, .st-key-leyenda_p) {
+  position: static !important; height: auto; max-width: none !important;
+  animation: none; contain: none;
+}
+.st-key-controles_provincia .st-key-leyenda_p {
+  min-width: 0; padding: 5px 8px !important; border-radius: 16px;
+}
+.st-key-controles_provincia .leyenda-fila { gap: 2px 6px; }
+.st-key-controles_provincia .leyenda-fila :is(.cejilla, .pieza) { padding-inline: 5px; }
+.st-key-controles_provincia .leyenda-fila .pieza { height: auto; min-height: 23px; white-space: normal; }
+.st-key-barra, .st-key-detalle, .st-key-detalle > div, .st-key-detalle .nota .cifra {
+  animation: none;
+}
 .st-key-inicio_espana button {
   height: 34px !important; min-height: 34px !important;
   padding: 0 7px 0 43px !important;
@@ -1012,12 +1032,10 @@ _RESPONSIVE = """
   font: 600 0.6rem/1.1 Inter, sans-serif;
 }
 @media (max-width: 1050px) {
-  :root { --m: 12px; }
+  :root { --m: 12px; --ancho-ficha: 360px; }
   .st-key-inicio_espana button p::after { display: none; }
   .st-key-barra [data-testid="stPopover"] button strong { margin-right: 5px; }
   .st-key-top { width: 320px !important; }
-  .st-key-detalle { width: min(360px, calc(100vw - 24px)) !important; }
-  .st-key-leyenda_p { max-width: calc(100vw - var(--m) - var(--m) - 370px); }
 }
 @media (max-width: 900px) {
   :root { --m: 8px; --barra: 48px; }
@@ -1036,8 +1054,7 @@ _RESPONSIVE = """
   .st-key-top .pista-uso { padding-top: 6px; }
   .st-key-detalle { top: auto !important; bottom: var(--m) !important; left: var(--m) !important; right: var(--m) !important;
     width: auto !important; max-height: 48vh; max-height: 48svh; padding: 16px !important; border-radius: 18px; }
-  .st-key-leyenda_p { top: var(--arriba) !important; left: calc(var(--m) + 112px) !important; right: var(--m) !important;
-    max-width: none !important; width: auto !important; overflow-x: auto; }
+  .st-key-controles_provincia { right: var(--m); }
   .st-key-ir_canarias { bottom: calc(48vh + 14px) !important; right: var(--m) !important; }
   .st-key-vista_ranking { top: var(--arriba); left: var(--m); right: var(--m); bottom: var(--m); padding: 18px 14px !important;
     overflow: auto; border-radius: 18px; }
@@ -1052,11 +1069,6 @@ _RESPONSIVE = """
     span[aria-label="event icon"] + strong { display: none !important; }
 }
 @media (max-width: 620px) {
-  .st-key-nav_amplia,
-  .st-key-isla_marca [data-testid="stLayoutWrapper"]:has(> .st-key-nav_amplia) {
-    display: none !important;
-  }
-  .st-key-nav_compacta { display: block !important; }
   .st-key-inicio_espana button {
     width: 36px; padding: 0 !important; background-position: center !important;
   }
@@ -1072,6 +1084,23 @@ _RESPONSIVE = """
   .st-key-barra button[data-variant="segmented_control"] { padding: 0 6px !important; }
   .st-key-top .eyebrow { font-size: 0.58rem; gap: 6px; }
   .st-key-top .fila { grid-template-columns: 22px minmax(0, 1fr) 52px 30px; gap: 6px; }
+}
+@media (max-width: 320px) {
+  .st-key-isla_ajustes [data-testid="stPopover"] button:has(code) {
+    width: 34px !important; min-width: 34px !important; padding: 0 !important;
+  }
+  .st-key-isla_ajustes [data-testid="stPopover"] button:has(code) > div {
+    position: absolute; clip-path: inset(50%);
+  }
+  .st-key-isla_ajustes [data-testid="stPopover"] button:has(code)::after {
+    content: "work_outline" / ""; font-family: "Material Symbols Rounded"; font-size: 19px;
+  }
+  .st-key-nav_vistas button[data-variant="segmented_control"] { padding-inline: 4px !important; gap: 4px; }
+  .st-key-controles_provincia { grid-template-columns: minmax(0, 1fr); gap: 4px !important; }
+  .st-key-controles_provincia .st-key-volver { justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-key-barra button, .st-key-controles_provincia button { transition: none !important; }
 }
 @media (max-height: 500px) {
   .st-key-top, .st-key-detalle { max-height: 40svh !important; overflow-y: auto !important; }
