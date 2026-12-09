@@ -46,7 +46,7 @@ src/
   modelos.py                  pendiente (todavía vacío, ver las issues)
   modelos/                    un modelo de ML por miembro del equipo (issue #59)
     modelo_olalla.py          regresión logística de Olalla (issue #87), ver docs/modelos.md
-    viabilidad_olalla.py      nota 1-10, color y sitio recomendado por provincia (issues #56 y #87)
+    viabilidad_olalla.py      nota 0-100, color y sitio recomendado por provincia (issues #56 y #87)
 tests/                        tests automáticos (python -m pytest)
 comprobar_datos.py            comprueba que los datos generados están completos y cuadran
 run_pipeline.py               ejecuta descargas, limpiezas, la tabla única y el paso a Parquet
@@ -424,8 +424,8 @@ Necesita `data/gold/tabla_integrada.parquet` y `data/processed/objetivo_cpd.csv`
 `python -m src.validacion_modelos`). Tarda unos segundos. Fórmulas, resultados e importancia
 de variables: [docs/modelos.md](docs/modelos.md#modelo-de-olalla-regresión-logística-issue-87).
 
-El modelo de Olalla incluye también la **viabilidad por provincia**: nota de 1 a 10 por
-municipio y provincia, color (verde ≥ 7, naranja ≥ 5, rojo < 5), municipio y polígono
+El modelo de Olalla incluye también la **viabilidad por provincia**: nota de 0 a 100 por
+municipio y provincia, color (verde ≥ 67, naranja ≥ 44, rojo < 44), municipio y polígono
 industrial recomendados con el porqué, y qué datos son estimados o faltan:
 
 ```powershell

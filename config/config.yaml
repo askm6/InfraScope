@@ -99,7 +99,7 @@ finanzas:
   # construcción + equipos en España: 10,2 M$/MW) y los 15 M€/MW del CPD de referencia.
   rango_inversion_meur_mw: [9, 15]
 
-# Viabilidad de Olalla (issues #56 y #87): nota de 1 a 10 por municipio y por provincia, con el
+# Viabilidad de Olalla (issues #56 y #87): nota de 0 a 100 por municipio y por provincia, con el
 # sitio recomendado. Código: src/modelos/viabilidad_olalla.py. Método y fórmulas: docs/modelos.md
 viabilidad_olalla:
   # Pesos de cada criterio (dimensión) en la nota global. Se normalizan para que sumen 1.
@@ -151,11 +151,11 @@ viabilidad_olalla:
   # Filtros eliminatorios: si la columna es verdadera, el municipio queda descartado (sin nota)
   filtros:
     centro_dentro_espacio: "El centro del municipio está dentro de un espacio protegido (Red Natura 2000)"
-  # Semáforo de la nota (1-10). Los mismos cortes y colores que el mapa (contrato.Semaforo).
+  # Semáforo de la nota (0-100): verde desde 67, naranja desde 44. Los mismos cortes y colores que el mapa (contrato.Semaforo).
   semaforo:
-    verde: {minimo: 7.0, color: "#1a9850"}
-    naranja: {minimo: 5.0, color: "#f39c12"}
-    rojo: {minimo: 1.0, color: "#d73027"}
+    verde: {minimo: 67.0, color: "#1a9850"}
+    naranja: {minimo: 44.0, color: "#f39c12"}
+    rojo: {minimo: 0.0, color: "#d73027"}
   # Perfiles de prioridad: otros pesos para las mismas 8 dimensiones (los del cuadro de mandos,
   # contrato.Prioridad). "equilibrada" son los pesos de arriba.
   perfiles:

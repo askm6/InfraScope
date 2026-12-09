@@ -8,7 +8,7 @@ Cómo se calcula:
   1. Cada indicador se transforma: logaritmo (log1p) si está muy sesgado, recorte de extremos
      (winsorización, percentiles 1 y 99) y escala mín-máx de 0 a 1. Si el indicador resta
      (más es peor), se usa 1 - valor. Un indicador constante no diferencia a nadie y se excluye.
-  2. Nota de cada criterio (dimensión) = 1 + 9 × media de sus indicadores con dato (de 1 a 10).
+  2. Nota de cada criterio (dimensión) = 100 × media de sus indicadores con dato (de 0 a 100).
   3. Nota del municipio = Σ peso × nota del criterio, solo con los criterios que tienen dato
      (sus pesos se reparten para que sigan sumando 1). Aporte = peso × nota; los aportes suman la nota.
   4. Sin datos de un criterio crítico (energía o agua): "datos insuficientes", sin nota. Si cumple
@@ -45,7 +45,7 @@ SECCION = "viabilidad_olalla"
 NOMBRE_MUNICIPIOS = "viabilidad_olalla_municipios"      # data/gold/...parquet
 NOMBRE_PROVINCIAS = "viabilidad_olalla_provincias"      # data/gold/...parquet y .csv
 
-NOTA_MIN, NOTA_MAX = 1.0, 10.0
+NOTA_MIN, NOTA_MAX = 0.0, 100.0
 PERFIL_EQUILIBRADO = "equilibrada"
 RADIO_TIERRA_KM = 6371.0
 KM_MISMO_MUNICIPIO = 0.5                # más lejos que esto, el dato es de otro municipio
@@ -60,9 +60,9 @@ REAL = "real"
 ESTIMADO = "estimado"
 SIN_DATOS = "sin datos"
 
-# Semáforo por defecto (el de config.yaml y el del mapa): verde >= 7, naranja >= 5, rojo < 5
-SEMAFORO = {"verde": {"minimo": 7.0, "color": "#1a9850"},
-            "naranja": {"minimo": 5.0, "color": "#f39c12"},
+# Semáforo por defecto (el de config.yaml y el del mapa): verde >= 67, naranja >= 44, rojo < 44
+SEMAFORO = {"verde": {"minimo": 67.0, "color": "#1a9850"},
+            "naranja": {"minimo": 44.0, "color": "#f39c12"},
             "rojo": {"minimo": NOTA_MIN, "color": "#d73027"}}
 SIN_NOTA_COLOR = "#bdbdbd"              # gris: provincia sin ningún municipio con nota
 SIGNIFICADO = {"verde": "probabilidad alta de ser adecuada", "naranja": "probabilidad media",
@@ -211,7 +211,7 @@ def preparar_indicador(tabla, indicador, recorte=(1, 99)):
 
 
 def a_nota(valor_0_1):
-    """De 0-1 a la escala de 1 a 10."""
+    """De 0-1 a la escala de 0 a 100."""
     return NOTA_MIN + (NOTA_MAX - NOTA_MIN) * valor_0_1
 
 
@@ -226,7 +226,7 @@ class Puntuacion:
 
 
 def puntuar_dimensiones(tabla, config):
-    """Nota (1-10 o NaN) y estado (real, estimado, sin datos) de cada dimensión.
+    """Nota (0-100 o NaN) y estado (real, estimado, sin datos) de cada dimensión.
     La nota es la media de los indicadores que tienen dato en ese municipio; sin ninguno, la
     dimensión queda "sin datos". Es "estimado" si algún indicador usado viene de otro municipio."""
     notas, estados, avisos = {}, {}, []
@@ -261,7 +261,7 @@ def calcular(tabla, config, perfil=PERFIL_EQUILIBRADO):
     """Puntuación de cada municipio con los pesos del perfil. Devuelve un objeto Puntuacion.
 
     Columnas: codigo_ine (y las de identificación que haya), nota, estado, motivo, ranking,
-    dim_<d> (1-10), estado_<d>, aporte_<d> (suman la nota) y cobertura_real_pct /
+    dim_<d> (0-100), estado_<d>, aporte_<d> (suman la nota) y cobertura_real_pct /
     cobertura_estimada_pct / cobertura_sin_datos_pct (% del peso).
     """
     if "codigo_ine" not in tabla.columns:
@@ -435,7 +435,7 @@ def datos_estimados_o_faltantes(fila, pesos):
 
 def por_provincia(resultado, tabla=None, areas=None, nudos=None, pesos=None, niveles=None, nombres=None,
                   superficie_minima_m2=0):
-    """Una fila por provincia: nota de 1 a 10, color, municipio y sitio recomendados y por qué.
+    """Una fila por provincia: nota de 0 a 100, color, municipio y sitio recomendados y por qué.
 
     Municipio recomendado: el de mejor nota que tiene suelo industrial registrado
     (superficie_industrial_ha > 0); si ninguno lo tiene, el de mejor nota. La nota y el color de la
@@ -572,9 +572,9 @@ def cargar_tabla():
 
 
 def parecido_cpd(tabla):
-    """Columna informativa (no entra en la nota): parecido de 1 a 10 con los municipios que ya
+    """Columna informativa (no entra en la nota): parecido de 0 a 100 con los municipios que ya
     tienen CPD, según la regresión logística de modelo_olalla.py. Cada provincia se puntúa con un
-    modelo entrenado sin ella (validación cruzada por provincias), y la nota es 1 + 9 × percentil.
+    modelo entrenado sin ella (validación cruzada por provincias), y la nota es 100 × percentil.
     Devuelve una Serie con el índice de `tabla` (vacía si falta objetivo_cpd.csv)."""
     from sklearn.model_selection import StratifiedGroupKFold, cross_val_predict
 

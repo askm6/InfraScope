@@ -64,9 +64,9 @@ def valor_control(etiqueta, valor):
 def bloque_nota(nota, estilo, lineas):
     """Nota grande con su veredicto y datos de contexto; debajo, la regla de colores del mapa con su posición."""
     datos = "".join(f"<span>{linea}</span>" for linea in lineas)
-    return (f"<div class='nota'><div class='cifra'>{numero(nota)}<small> / 10</small></div>"
+    return (f"<div class='nota'><div class='cifra'>{numero(nota)}<small> / 100</small></div>"
             f"<div class='datos'>{chip(nota, estilo)}{datos}</div></div>"
-            f"<div class='regla'><i style='left:{nota * 10:.1f}%;background:{estilo.hex_nota(nota)}'></i></div>")
+            f"<div class='regla'><i style='left:{nota:.1f}%;background:{estilo.hex_nota(nota)}'></i></div>")
 
 
 def barras_dimensiones(fila, pesos, estilo):
@@ -84,7 +84,7 @@ def barras_dimensiones(fila, pesos, estilo):
         filas.append(
             f"<div class='dim' style='--i:{len(filas)}' title='{escape(dimension.descripcion)}'><div class='ico'>{icono(ICONO_DIMENSION[dimension], 16)}</div>"
             f"<div><div class='nombre'>{escape(tr(dimension.etiqueta))}<span>pesa {d['peso'] * 100:.0f} %</span></div>"
-            f"<div class='pista'><div style='width:{d['nota_dimension'] * 10:.0f}%;"
+            f"<div class='pista'><div style='width:{d['nota_dimension']:.0f}%;"
             f"background:{estilo.hex_nota(d['nota_dimension'])}'></div></div></div>"
             f"<b>{numero(d['nota_dimension'])}</b></div>")
     return "".join(filas)
@@ -190,7 +190,7 @@ def fila(numero_fila, nombre, subtitulo, nota, estilo, clase_nota=None, etiqueta
     color_valor = f" style='color:{color_nota}'" if color_nota else ""
     return (f"<div class='fila{clase}' style='--i:{numero_fila}'><span class='n p{numero_fila}'>{numero_fila}</span>"
             f"<span class='nombre'>{escape(nombre)}<span class='sub'>{etiqueta}{escape(subtitulo)}</span></span>"
-            f"<div class='pista'><div style='width:{nota * 10:.0f}%;"
+            f"<div class='pista'><div style='width:{nota:.0f}%;"
             f"background:{color_barra}'></div></div>"
             f"<b{color_valor}>{numero(nota)}</b></div>")
 

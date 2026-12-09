@@ -54,7 +54,7 @@ def _fila(f, estilo):
     latitud, longitud, decimales, _ = c.coordenadas_del_sitio(f)       # polígono del modelo de Olalla
     return (f"<div class='fila-ranking{top}' style='--i:{f['posicion']}'><span class='n p{f['posicion']}'>{f['posicion']}</span>"
             f"<span><b>{escape(f['provincia'])}</b><div class='sub'>{escape(str(f['ccaa']))}</div></span>"
-            f"<div class='pista'><div style='width:{f['nota'] * 10:.0f}%;background:{estilo.hex_nota(f['nota'], primero=f['posicion'] == 1)}'></div></div>"
+            f"<div class='pista'><div style='width:{f['nota']:.0f}%;background:{estilo.hex_nota(f['nota'], primero=f['posicion'] == 1)}'></div></div>"
             f"<span class='num'><b>{ui.numero(f['nota'])}</b></span>"
             f"<span>{escape(f['municipio_recomendado'])}<div class='sub'>"
             f"<code>{c.coordenadas_texto(latitud, longitud, decimales)}</code></div></span>"

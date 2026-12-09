@@ -2,7 +2,7 @@
 
 Genera en data/gold/cuadro_mandos/ (no se sube a GitHub):
   - provincias.geojson: contorno simplificado de las 52 provincias (IGN, 3rdOrder).
-  - municipios_puntuacion.parquet: puntuación PROVISIONAL de 0 a 10 por dimensión de cada
+  - municipios_puntuacion.parquet: puntuación PROVISIONAL de 0 a 100 por dimensión de cada
     municipio (la definitiva llega con el índice de la issue #40) + indicadores de la ficha.
   - cpd_existentes.parquet y aeropuertos.parquet: capas opcionales del mapa.
   - metadatos.json: qué indicadores forman cada dimensión y cuáles son estimados.
@@ -206,8 +206,8 @@ def anadir_estimados(tabla):
 def puntuar(tabla):
     dimensiones = {}
     for dimension, indicadores in INDICADORES.items():
-        notas = [tabla[c].rank(pct=True, ascending=mas_es_mejor) * 10 for c, mas_es_mejor in indicadores]
-        dimensiones[f"dim_{dimension}"] = pd.concat(notas, axis=1).mean(axis=1).fillna(5).round(2)
+        notas = [tabla[c].rank(pct=True, ascending=mas_es_mejor) * 100 for c, mas_es_mejor in indicadores]
+        dimensiones[f"dim_{dimension}"] = pd.concat(notas, axis=1).mean(axis=1).fillna(50).round(2)
     apto = ~tabla["centro_dentro_espacio"].fillna(False).astype(bool)
     motivo = np.where(apto, None, "El centro del municipio está dentro de un espacio protegido (Red Natura 2000)")
     return tabla.assign(**dimensiones, apto=apto, motivo_descarte=motivo)
@@ -216,7 +216,7 @@ def puntuar(tabla):
 def metadatos():
     return {
         "generado": date.today().isoformat(),
-        "aviso": "Puntuación provisional: percentil de cada indicador entre los 8.132 municipios (0-10).",
+        "aviso": "Puntuación provisional: percentil de cada indicador entre los 8.132 municipios (0-100).",
         "dimensiones": {d: [{"columna": c, "mas_es_mejor": m, "estimado": c in sum(ESTIMADOS.values(), [])}
                             for c, m in ind] for d, ind in INDICADORES.items()},
         "notas": {

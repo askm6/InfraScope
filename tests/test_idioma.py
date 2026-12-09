@@ -17,7 +17,7 @@ from src.cuadro_mandos.estilo import Estilo
 ])
 def test_leyenda_agrupa_color_etiqueta_y_cantidad(monkeypatch, lengua, etiquetas, cantidad):
     tabla = pd.DataFrame({"apto": [True] * 1237 + [False] * 12,
-                          "nota": [9] * 1234 + [6] * 2 + [4] + [0] * 12})
+                          "nota": [90] * 1234 + [60] * 2 + [40] + [0] * 12})
     salida = []
     monkeypatch.setattr(idioma, "actual", lambda: lengua)
     monkeypatch.setattr(tarjetas.st, "container", lambda **_: nullcontext())
