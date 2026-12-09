@@ -40,6 +40,32 @@ perfiles_prioridad:
 # Sin ningún dato de estas dimensiones la nota no es fiable: el municipio sale con «datos insuficientes»
 dimensiones_criticas: [energia, agua, clima]
 
+# Simulador de Pol (src/simulador_pol.py, issues #61 y #62). Supuestos explicados en docs/simulacion_pol.md
+simulador:
+  utilizacion_media: 0.7
+  temperatura_referencia: 15.0        # °C a la que valen el PUE y el WUE de la tabla
+  pue_minimo: 1.03
+  factor_capacidad_fv: 0.18           # una planta solar en España produce ~1.580 h equivalentes al año
+  factor_capacidad_eolica: 0.25
+  emisiones_tco2_mwh: 0.115           # REE: emisiones entre demanda de España en 2025
+  personas_por_mw: 4                  # cpd_referencia: 120 personas para 30 MW
+  refrigeracion:                      # PUE y WUE (litros por kWh TI) a la temperatura de referencia
+    aire:        {pue: 1.50, wue: 0.20, pue_por_grado: 0.020, wue_por_grado: 0.00}
+    evaporativa: {pue: 1.35, wue: 1.20, pue_por_grado: 0.010, wue_por_grado: 0.06}
+    adiabatica:  {pue: 1.25, wue: 0.50, pue_por_grado: 0.012, wue_por_grado: 0.05}
+    inmersion:   {pue: 1.10, wue: 0.05, pue_por_grado: 0.003, wue_por_grado: 0.00}
+
+economia:
+  tasa_descuento: 0.08                # anual y en términos reales (euros de hoy, sin inflación)
+  ingreso_kw_mes_eur: 300             # lo que se cobra por kW TI ocupado al mes (nube y alojamiento)
+  ocupacion: [0.40, 0.65, 0.85]       # años 1, 2 y 3; después se queda en la última
+  sueldo_medio_eur: 55000             # coste por persona y año, ajustado por la renta del municipio
+  indice_renta: [0.8, 1.25]           # límites de ese ajuste
+  mantenimiento_pct_inversion: 0.02
+  peaje_red_eur_mwh: 15               # peajes y cargos que se suman al precio del mercado
+  fv_propia_por_mw_ti: 0.1667         # cpd_referencia: 5 MW de solar para 30 MW de TI
+  precio_luz_defecto_eur_mwh: 65.3    # media del mercado en 2025 (REE)
+
 # CPD de referencia para el simulador (valores por defecto)
 cpd_referencia:
   superficie_m2: 20000
