@@ -61,14 +61,14 @@ def areas_ejemplo():
 # ---------------- Ejemplo calculado a mano ----------------
 
 def test_ejemplo_pequeno_coincide_con_el_calculo_a_mano():
-    # x = 0, 5, 10 -> mín-máx 0; 0,5; 1 -> nota a = 1 + 9·v = 1; 5,5; 10
-    # y = 2, 4, 6 resta -> 1 - (0; 0,5; 1) = 1; 0,5; 0 -> nota b = 10; 5,5; 1
-    # nota = 0,75·a + 0,25·b = 3,25; 5,5; 7,75
+    # x = 0, 5, 10 -> mín-máx 0; 0,5; 1 -> nota a = 100·v = 0; 50; 100
+    # y = 2, 4, 6 resta -> 1 - (0; 0,5; 1) = 1; 0,5; 0 -> nota b = 100; 50; 0
+    # nota = 0,75·a + 0,25·b = 25; 50; 75
     tabla, config = ejemplo()
     r = calcular(tabla, config).municipios
-    assert r["dim_a"].tolist() == pytest.approx([1, 5.5, 10])
-    assert r["dim_b"].tolist() == pytest.approx([10, 5.5, 1])
-    assert r["nota"].tolist() == pytest.approx([3.25, 5.5, 7.75])
+    assert r["dim_a"].tolist() == pytest.approx([0, 50, 100])
+    assert r["dim_b"].tolist() == pytest.approx([100, 50, 0])
+    assert r["nota"].tolist() == pytest.approx([25, 50, 75])
     assert r["ranking"].tolist() == [3, 2, 1]
     assert (r["estado"] == CON_NOTA).all()
 
@@ -76,9 +76,9 @@ def test_ejemplo_pequeno_coincide_con_el_calculo_a_mano():
 def test_los_aportes_suman_la_nota_y_estan_entre_1_y_10():
     tabla, config = ejemplo()
     r = calcular(tabla, config).municipios
-    assert r["aporte_a"].tolist() == pytest.approx([0.75, 4.125, 7.5])
+    assert r["aporte_a"].tolist() == pytest.approx([0, 37.5, 75])
     assert (r["aporte_a"] + r["aporte_b"]).tolist() == pytest.approx(r["nota"].tolist())
-    assert r["nota"].between(1, 10).all()
+    assert r["nota"].between(0, 100).all()
 
 
 # ---------------- Pesos ----------------
@@ -126,7 +126,7 @@ def test_un_indicador_constante_se_excluye_y_se_avisa():
                                          "b": [Indicador("y", "resta")]})
     tabla["precio"] = 65.28                                   # igual en todos: no diferencia a nadie
     p = calcular(tabla, config)
-    assert p.municipios["nota"].tolist() == pytest.approx([3.25, 5.5, 7.75])
+    assert p.municipios["nota"].tolist() == pytest.approx([25, 50, 75])
     assert any("precio" in aviso and "constante" in aviso for aviso in p.avisos)
 
 
@@ -178,17 +178,17 @@ def test_mismos_datos_dan_el_mismo_resultado_sin_importar_el_orden():
 
 # ---------------- Semáforo y leyenda ----------------
 
-@pytest.mark.parametrize("nota, esperado", [(10, "verde"), (7, "verde"), (6.99, "naranja"), (5, "naranja"),
-                                            (4.99, "rojo"), (1, "rojo"), (np.nan, "sin nota")])
+@pytest.mark.parametrize("nota, esperado", [(100, "verde"), (67, "verde"), (66.9, "naranja"), (44, "naranja"),
+                                            (43.9, "rojo"), (0, "rojo"), (np.nan, "sin nota")])
 def test_semaforo(nota, esperado):
     assert semaforo(nota)[0] == esperado
 
 
 def test_la_leyenda_tiene_los_rangos_y_el_gris():
     tabla = leyenda().set_index("color")
-    assert tabla.loc["verde", "rango"] == "de 7 a 10"
-    assert tabla.loc["naranja", "rango"] == "de 5 a menos de 7"
-    assert tabla.loc["rojo", "rango"] == "de 1 a menos de 5"
+    assert tabla.loc["verde", "rango"] == "de 67 a 100"
+    assert tabla.loc["naranja", "rango"] == "de 44 a menos de 67"
+    assert tabla.loc["rojo", "rango"] == "de 0 a menos de 44"
     assert tabla.loc["sin nota", "hex"] == "#bdbdbd"
 
 
@@ -221,12 +221,12 @@ def test_sin_nudo_el_sitio_es_el_poligono_mas_grande_y_sin_poligonos_none():
 
 def test_cada_provincia_tiene_la_nota_de_su_mejor_municipio_y_su_color():
     tabla, config = ejemplo()
-    r = calcular(tabla, config).municipios                    # notas 3,25 (01) · 5,5 (01) · 7,75 (02)
+    r = calcular(tabla, config).municipios                    # notas 25 (01) · 50 (01) · 75 (02)
     provincias = por_provincia(r, nombres={"01": "Uno", "02": "Dos"}).set_index("codigo_provincia")
-    assert provincias.loc["01", "nota"] == pytest.approx(5.5)
+    assert provincias.loc["01", "nota"] == pytest.approx(50)
     assert provincias.loc["01", "municipio_recomendado"] == "B"
     assert provincias.loc["01", "semaforo"] == "naranja"
-    assert provincias.loc["01", "nota_media"] == pytest.approx((3.25 + 5.5) / 2)
+    assert provincias.loc["01", "nota_media"] == pytest.approx((25 + 50) / 2)
     assert provincias.loc["02", "semaforo"] == "verde"
     assert provincias["posicion"].to_dict() == {"02": 1, "01": 2}
 
@@ -237,7 +237,7 @@ def test_se_prefiere_el_mejor_municipio_con_suelo_industrial():
     r = calcular(tabla, config).municipios
     provincias = por_provincia(r, tabla, nombres={}).set_index("codigo_provincia")
     assert provincias.loc["01", "municipio_recomendado"] == "A"
-    assert provincias.loc["01", "nota"] == pytest.approx(3.25)
+    assert provincias.loc["01", "nota"] == pytest.approx(25)
     assert provincias.loc["01", "semaforo"] == "rojo"
     assert provincias.loc["01", "municipio_nota_maxima"] == "B"
 

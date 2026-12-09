@@ -36,7 +36,7 @@ class Modelo:
     necesario: bool       # sin él no hay mapa (la nota y el coste de cada sitio)
 
 
-INDICE = Modelo("Índice de viabilidad", "#56", "la nota de 0 a 10 de cada municipio", True)
+INDICE = Modelo("Índice de viabilidad", "#56", "la nota de 0 a 100 de cada municipio", True)
 CLASIFICADOR = Modelo("Clasificador con los CPD que ya existen", "#59", "cuánto se parece cada sitio a los CPD reales", False)
 CONSUMOS = Modelo("Energía, agua e impacto del CPD", "#61", "la luz, el agua y lo que cuestan en cada sitio", True)
 SIMULADOR = Modelo("Simulador económico", "#62", "el coste total, el VAN, la TIR y los años para recuperar la inversión", False)
@@ -172,11 +172,11 @@ def _con_semaforo(tabla, nota):
 
 
 def nota_del_modelo(municipios, pesos):
-    """Nota de 1 a 10 de cada municipio con el modelo de Olalla (src/modelos/viabilidad_olalla.py).
+    """Nota de 0 a 100 de cada municipio con el modelo de Olalla (src/modelos/viabilidad_olalla.py).
 
     `pesos` es {Dimension: peso}, lo que elige el usuario en «¿Qué es lo más importante para ti?».
     Devuelve un DataFrame con el mismo índice que `municipios` y las columnas de COLUMNAS_MODELO: nota
-    (vacía si el modelo no da nota), estado y motivo del modelo, dim_* (1-10) y el suelo industrial."""
+    (vacía si el modelo no da nota), estado y motivo del modelo, dim_* (0-100) y el suelo industrial."""
     from src.modelos import viabilidad_olalla
     configuracion = viabilidad_olalla.cargar_configuracion()
     configuracion = replace(configuracion, pesos=pesos_del_modelo(pesos, configuracion))
@@ -227,7 +227,7 @@ def ranking_provincias(tabla):
 
 @st.cache_data(show_spinner=False)
 def _parecido_cpd():
-    """Parecido de 1 a 10 de cada municipio con los que ya tienen CPD (viabilidad_olalla.parecido_cpd: regresión
+    """Parecido de 0 a 100 de cada municipio con los que ya tienen CPD (viabilidad_olalla.parecido_cpd: regresión
     logística de modelo_olalla.py con validación cruzada por provincias). Una vez por sesión: entrena 5 modelos.
     Serie con índice codigo_ine (5 cifras); vacía (NaN) si falta objetivo_cpd.csv."""
     from src.modelos import viabilidad_olalla
@@ -240,13 +240,13 @@ def _parecido_cpd():
 def probabilidad_cpd(municipios):
     """De 0 a 1, cuánto se parece cada sitio a los CPD que ya existen: pd.Series con el mismo índice.
 
-    Es el percentil de la probabilidad que da la regresión logística (parecido_cpd = 1 + 9 × percentil, así que
-    percentil = (parecido − 1) / 9). Se lee como «se parece a los municipios con CPD más que el X % de los
+    Es el percentil de la probabilidad que da la regresión logística (parecido_cpd = 100 × percentil, así que
+    percentil = parecido / 100). Se lee como «se parece a los municipios con CPD más que el X % de los
     municipios». No es la probabilidad de que el CPD salga bien: solo compara con dónde están los CPD de hoy.
     NaN si el municipio no está en los datos del clasificador."""
     parecido = _parecido_cpd()
     codigos = municipios["codigo_ine"].astype(str).str.zfill(5)
-    return ((parecido.reindex(codigos) - 1) / 9).set_axis(municipios.index)
+    return (parecido.reindex(codigos) / 100).set_axis(municipios.index)
 
 
 def personal_del_proyecto(referencia, potencia_mw):

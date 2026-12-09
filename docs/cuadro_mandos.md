@@ -27,7 +27,7 @@ GitHub):
 
 | Archivo | Qué contiene |
 |---|---|
-| `municipios_puntuacion.parquet` | Una fila por municipio (8.132): código INE, provincia, comunidad, coordenadas, nota de cada dimensión (0-10), si es apto y por qué no, qué datos son estimados e indicadores de la ficha. |
+| `municipios_puntuacion.parquet` | Una fila por municipio (8.132): código INE, provincia, comunidad, coordenadas, nota de cada dimensión (0-100), si es apto y por qué no, qué datos son estimados e indicadores de la ficha. |
 | `provincias.geojson` | Contorno simplificado (unos 400 m) de las 52 provincias. `feature.id` es el código de provincia (`"01"` … `"52"`). |
 | `municipios_geometria.parquet` | Contorno simplificado (unos 100 m) de cada municipio, para dibujar una provincia por dentro. |
 | `metadatos.json` | Fecha de generación, qué indicadores forman cada dimensión y avisos sobre los datos. |
@@ -44,7 +44,7 @@ referencia del municipio, no una parcela concreta»).
 
 La nota actual es **provisional**: la definitiva llega con el índice de viabilidad (#56).
 
-1. **Indicadores.** Cada indicador se convierte en un percentil de 0 a 10 entre los 8.132
+1. **Indicadores.** Cada indicador se convierte en un percentil de 0 a 100 entre los 8.132
    municipios (en los que «más es peor», al revés).
 2. **Dimensiones.** La nota de una dimensión es la media de sus indicadores. Si a un municipio le
    faltan todos los indicadores de una dimensión, esa dimensión vale 5 (ni a favor ni en contra) y
@@ -100,8 +100,8 @@ orden que lleguen.
 
 ### Colores
 
-Los tramos son los de la issue #37: **de 7 a 10** muy recomendable, **de 5 a 7** con reservas y
-**menos de 5** poco recomendable. En lugar de verde, naranja y rojo se usa ámbar, turquesa y lila,
+Los tramos son los de la issue #37: **de 67 a 100** muy recomendable, **de 44 a 67** con reservas y
+**menos de 44** poco recomendable. En lugar de verde, naranja y rojo se usa ámbar, turquesa y lila,
 con un degradado dentro de cada tramo (cuanto mejor la nota, más fuerte el color) y el n.º 1 de
 España en el ámbar más intenso. Los colores son los mismos en modo claro y oscuro. La columna
 `semaforo` del CSV conserva los nombres de los tramos (`VERDE`, `NARANJA`, `ROJO`).
@@ -273,8 +273,8 @@ Lo único que cambia entre las dos vistas son los **costes**: provisionales en l
 
 Cómo se usa el modelo (`modelos_reales.con_nota_del_modelo` y `modelos_reales.ranking_provincias`):
 
-- **Nota**: `viabilidad_olalla.calcular` (logaritmo, winsorización, escala mín-máx y nota de 1 a
-  10). Si se deja la prioridad «Equilibrada», se usan los pesos del modelo (sección
+- **Nota**: `viabilidad_olalla.calcular` (logaritmo, winsorización, escala mín-máx y nota de 0 a
+  100). Si se deja la prioridad «Equilibrada», se usan los pesos del modelo (sección
   `viabilidad_olalla.pesos` de `config.yaml`), no `pesos_score`. Los demás perfiles son iguales
   en los dos sitios.
 - **Municipios sin nota** («datos insuficientes» o «descartado»): quedan como no aptos, en gris

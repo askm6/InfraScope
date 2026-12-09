@@ -207,8 +207,11 @@ def test_el_numero_1_es_el_unico_con_el_amarillo_mas_fuerte():
 
 def test_los_de_un_mismo_color_no_son_iguales_sino_un_degradado():
     at = arrancar()
-    muy = [f["color"] for f in _capa(at, "provincias")["data"] if "Muy recomendable" in f["linea1"]]
-    assert len(muy) > 1 and len({tuple(color) for color in muy}) > 1   # no todo el amarillo es el mismo
+    por_etiqueta = {}
+    for f in _capa(at, "provincias")["data"]:
+        por_etiqueta.setdefault(f["linea1"].split(" ", 3)[-1], []).append(tuple(f["color"]))
+    mayor = max(por_etiqueta.values(), key=len)                         # el color con más provincias
+    assert len(mayor) > 1 and len(set(mayor)) > 1                       # no todo el mismo color es igual
     filas_pulsables(at)[0].click().run()
     municipios = _capa(at, "municipios")["data"]
     assert len({tuple(f["color"]) for f in municipios}) > 10              # dentro de la provincia, también
@@ -229,7 +232,7 @@ def _crece(valores):
 
 
 def test_dentro_de_cada_color_cuanto_mejor_la_nota_mas_fuerte():
-    for tramo in ((0.5, 2.5, 4.5), (5.2, 6.0, 6.8), (7.2, 8.5, 9.8)):           # morado, turquesa y amarillo
+    for tramo in ((5, 25, 40), (46, 55, 64), (70, 85, 98)):           # morado, turquesa y amarillo
         assert _crece(_distancias_al_fondo(Estilo.CLARO, tramo)), tramo     # (en oscuro, los mismos colores)
 
 
@@ -253,7 +256,7 @@ def test_en_oscuro_el_mapa_lleva_los_mismos_colores_que_en_claro():
 
 
 def test_el_amarillo_flojo_es_dorado_y_no_mostaza_sucia():
-    assert 78 <= _oklch(Estilo.OSCURO.rgb_nota(7))[2] <= 92          # tono dorado (el oliva va de 95 en adelante)
+    assert 78 <= _oklch(Estilo.OSCURO.rgb_nota(67))[2] <= 92          # tono dorado (el oliva va de 95 en adelante)
 
 
 def _diferencia(rgb1, rgb2):
@@ -266,8 +269,8 @@ def _diferencia(rgb1, rgb2):
 
 def test_el_lila_y_el_turquesa_se_distinguen_bien():
     estilo = Estilo.CLARO                                              # (en oscuro, los mismos colores)
-    assert _diferencia(estilo.rgb_nota(4.9), estilo.rgb_nota(5.0)) >= 0.15    # justo en el cambio de clase
-    assert _diferencia(estilo.rgb_nota(4.0), estilo.rgb_nota(5.5)) >= 0.15
+    assert _diferencia(estilo.rgb_nota(43.9), estilo.rgb_nota(44)) >= 0.15    # justo en el cambio de clase
+    assert _diferencia(estilo.rgb_nota(38), estilo.rgb_nota(50)) >= 0.15
 
 
 def _a_pixeles(vista, ancho, alto, longitud, latitud):
@@ -294,8 +297,8 @@ def test_espana_entera_cabe_en_pantallas_pequenas_y_grandes():
 
 def test_el_turquesa_va_tranquilo_y_el_amarillo_es_lo_que_mas_se_ve():
     estilo = Estilo.CLARO                                              # (en oscuro, los mismos colores)
-    viveza_turquesa = max(_oklch(estilo.rgb_nota(n))[1] for n in (5.0, 6.0, 6.99))
-    assert viveza_turquesa <= 0.6 * _oklch(estilo.rgb_nota(7.0))[1]   # un 6,9 no parece más importante que un 7
+    viveza_turquesa = max(_oklch(estilo.rgb_nota(n))[1] for n in (44.0, 55.0, 66.9))
+    assert viveza_turquesa <= 0.6 * _oklch(estilo.rgb_nota(67.0))[1]   # un 6,69 no parece más importante que un 6,7
 
 
 def test_el_menu_va_por_pasos_y_se_puede_restablecer():

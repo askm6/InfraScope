@@ -77,9 +77,9 @@ class Dimension(Enum):
 
 
 class Semaforo(Enum):
-    """Color de una nota de 0 a 10: verde de 7 a 10, naranja de 5 a 7 y rojo por debajo de 5."""
-    VERDE = ("Muy recomendable", "#1a9850", 7.0, "●")
-    NARANJA = ("Recomendable con reservas", "#f39c12", 5.0, "◐")
+    """Color de una nota de 0 a 100: verde de 67 a 100, naranja de 44 a 67 y rojo por debajo de 44."""
+    VERDE = ("Muy recomendable", "#1a9850", 67.0, "●")
+    NARANJA = ("Recomendable con reservas", "#f39c12", 44.0, "◐")
     ROJO = ("Poco recomendable", "#d73027", 0.0, "○")
 
     def __init__(self, etiqueta, color, minimo, simbolo):
@@ -144,7 +144,7 @@ def archivos_que_faltan():
 @st.cache_data(show_spinner=False)
 def cargar_municipios():
     """Una fila por municipio (8.132): identificación, provincia, CCAA, coordenadas, notas por
-    dimensión (dim_*, 0-10), apto/motivo_descarte, marcas estimado_* y fuente_*, e indicadores."""
+    dimensión (dim_*, 0-100), apto/motivo_descarte, marcas estimado_* y fuente_*, e indicadores."""
     return pd.read_parquet(DATOS / "municipios_puntuacion.parquet")
 
 
@@ -198,12 +198,12 @@ def normalizar_pesos(pesos):
 
 
 def calcular_nota(municipios, pesos):
-    """Nota de 0 a 10 de cada municipio con los pesos elegidos (media ponderada de las
-    dimensiones, reescalada para que el peor municipio de España saque 0 y el mejor 10)."""
+    """Nota de 0 a 100 de cada municipio con los pesos elegidos (media ponderada de las
+    dimensiones, reescalada para que el peor municipio de España saque 0 y el mejor 100)."""
     pesos = normalizar_pesos(pesos)
     bruta = sum(municipios[d.columna] * p for d, p in pesos.items())
     rango = bruta.max() - bruta.min()
-    return ((bruta - bruta.min()) / rango * 10).round(2) if rango else bruta * 0 + 5
+    return ((bruta - bruta.min()) / rango * 100).round(2) if rango else bruta * 0 + 50
 
 
 def con_nota(municipios, pesos):
@@ -260,7 +260,7 @@ def dimensiones_sin_datos(fila):
         valores = [fila[i["columna"]] for i in indicadores if i["columna"] in fila.index]
         if valores and all(pd.isna(v) for v in valores):
             avisos.append(f"{Dimension.de_clave(clave).etiqueta}: no hay datos de este municipio, así que cuenta "
-                          "como un 5 (ni a favor ni en contra)")
+                          "como un 50 (ni a favor ni en contra)")
     return avisos
 
 

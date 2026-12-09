@@ -19,7 +19,7 @@ from src.cuadro_mandos.estilo import Estilo, TRAMOS_CLASE, UMBRAL_MUY, UMBRAL_RE
 from src.cuadro_mandos.idioma import motivo_del_modelo, traducir as tr
 
 TOP_ESPANA, TOP_PROVINCIA = 10, 3
-CLASES = (("Muy recomendable", "7 a 10"), ("Con reservas", "5 a 7"), ("Poco recomendable", "menos de 5"))
+CLASES = (("Muy recomendable", "67 a 100"), ("Con reservas", "44 a 67"), ("Poco recomendable", "menos de 44"))
 COLOR_NOTA = {"VERDE": ("nota-verde", "Muy recomendable"),
               "NARANJA": ("nota-amarilla", "Con reservas"),
               "ROJO": ("nota-roja", "Poco recomendable")}
@@ -66,7 +66,7 @@ def _ganador(mejor, proyecto):
             f"{tr('Mejor sitio de España')}</span><span class='ganador-ir'>{ui.icono('arrow_outward', 18)}</span></div>"
             f"<div class='ganador-medio'><div><b>{escape(mejor['municipio_recomendado'])}</b>"
             f"<small>{escape(mejor['provincia'])} · {escenario}</small>"
-            f"</div><div class='ganador-nota'>{ui.numero(mejor['nota'])}<small>/10</small></div></div></div>")
+            f"</div><div class='ganador-nota'>{ui.numero(mejor['nota'])}<small>/100</small></div></div></div>")
 
 
 def _clase(fila):
@@ -446,8 +446,9 @@ NOMBRES_CLASE = ("Muy recomendable", "Con reservas", "Poco recomendable", "Prote
 def leyenda_provincia(municipios, estilo):
     """Leyenda provincial con una entrada por categoría y por símbolo."""
     aptos = municipios[municipios["apto"]]
-    cuenta = [(aptos["nota"] >= 7).sum(), ((aptos["nota"] >= 5) & (aptos["nota"] < 7)).sum(),
-              (aptos["nota"] < 5).sum(),
+    cuenta = [(aptos["nota"] >= UMBRAL_MUY).sum(),
+              ((aptos["nota"] >= UMBRAL_RESERVAS) & (aptos["nota"] < UMBRAL_MUY)).sum(),
+              (aptos["nota"] < UMBRAL_RESERVAS).sum(),
               (~municipios["apto"]).sum()]
     muestras = [estilo.degradado_tramo(desde, hasta) for desde, hasta in TRAMOS_CLASE] + [estilo.rayado_css()]
     piezas = "".join(f"<li class='leyenda-entrada'><i aria-hidden='true' style='background:{muestra}'></i>"

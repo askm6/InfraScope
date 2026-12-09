@@ -122,8 +122,8 @@ def test_el_simulador_economico_solo_cuenta_como_conectado_con_todas_las_hipotes
 # ---------------- Clasificador: similitud con CPD reales ----------------
 
 def test_la_similitud_es_el_percentil_del_parecido_con_los_cpd(monkeypatch):
-    """parecido_cpd = 1 + 9 × percentil, así que la similitud (0-1) es (parecido − 1) / 9."""
-    parecido = pd.Series([1.0, 5.5, 10.0], index=["28079", "08019", "41091"])
+    """parecido_cpd = 100 × percentil, así que la similitud (0-1) es parecido / 100."""
+    parecido = pd.Series([0.0, 50.0, 100.0], index=["28079", "08019", "41091"])
     monkeypatch.setattr(modelos_reales, "_parecido_cpd", lambda: parecido)
     municipios = pd.DataFrame({"codigo_ine": ["41091", "28079", "08019", "99999"]}, index=[10, 11, 12, 13])
 

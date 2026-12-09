@@ -364,7 +364,7 @@ La regresión logística de arriba responde a «¿qué municipios se parecen a l
 CPD?». Esta parte responde a otra pregunta, la del enunciado: **«¿dónde es adecuado instalar
 un CPD?»**, con criterios explícitos y pesos que se pueden discutir y cambiar. Da:
 
-- una **nota de 1 a 10** por municipio y por provincia,
+- una **nota de 0 a 100** por municipio y por provincia,
 - un **color** (semáforo) según la nota,
 - el **municipio y el polígono industrial** recomendados en cada provincia, con el porqué,
 - qué datos son **reales, estimados o faltan** en cada caso.
@@ -413,8 +413,8 @@ queda *descartado* (sin nota). **Criterios críticos:** sin ningún dato de ener
    $v = \dfrac{x'' - \min}{\max - \min}$ si el indicador suma; $v = 1 - \dfrac{x'' - \min}{\max - \min}$ si resta.
    Un indicador constante ($\max = \min$, por ejemplo el precio de la luz, igual en toda la
    península) no diferencia a nadie y se excluye con un aviso.
-4. **Nota de cada criterio** $d$ del municipio $m$, de 1 a 10, con los $n_d$ indicadores que
-   tienen dato: $N_{m,d} = 1 + 9 \cdot \dfrac{1}{n_d}\sum_{i} v_{m,i}$.
+4. **Nota de cada criterio** $d$ del municipio $m$, de 0 a 100, con los $n_d$ indicadores que
+   tienen dato: $N_{m,d} = 100 \cdot \dfrac{1}{n_d}\sum_{i} v_{m,i}$.
 5. **Nota del municipio**, repartiendo el peso solo entre los criterios con dato ($D_m$):
    $$N_m = \sum_{d \in D_m} \frac{w_d}{\sum_{k \in D_m} w_k}\, N_{m,d}$$
    Cada sumando es el **aporte** del criterio; los aportes suman la nota, así se ve qué la
@@ -438,9 +438,9 @@ queda *descartado* (sin nota). **Criterios críticos:** sin ningún dato de ener
 
 | Color | Rango de la nota | Significado | Código |
 |---|---|---|---|
-| 🟢 verde | de 7 a 10 | probabilidad alta de ser adecuada | `#1a9850` |
-| 🟠 naranja | de 5 a menos de 7 | probabilidad media | `#f39c12` |
-| 🔴 rojo | de 1 a menos de 5 | probabilidad baja | `#d73027` |
+| 🟢 verde | de 67 a 100 | probabilidad alta de ser adecuada | `#1a9850` |
+| 🟠 naranja | de 44 a menos de 67 | probabilidad media | `#f39c12` |
+| 🔴 rojo | de 0 a menos de 44 | probabilidad baja | `#d73027` |
 | ⚪ gris | — | no se puede puntuar (faltan datos) | `#bdbdbd` |
 
 Son los mismos cortes y colores que el mapa del cuadro de mandos. «Probabilidad» se usa en
@@ -448,6 +448,8 @@ sentido coloquial: la nota es un **índice ponderado**, no una probabilidad esta
 calibrada.
 
 ### Resultados (perfil equilibrado)
+
+> **Pendiente de regenerar:** las cifras de esta sección se calcularon con la escala antigua de 1 a 10 y los cortes 7 y 5. Con la escala de 0 a 100 y los cortes 67 y 44 hay que volver a ejecutar el módulo para actualizar notas, recuentos y colores.
 
 - Municipios: 7.347 con nota (18 verdes, 4.072 naranjas, 3.257 rojos), 783 descartados por
   Red Natura y 2 con datos insuficientes. Notas entre 2,95 y 7,30 (mediana 5,11).
@@ -458,7 +460,7 @@ calibrada.
 - La tabla completa (52 filas, con municipio, polígono, hectáreas, coordenadas, enlace a Google
   Maps, por qué y datos estimados) está en `data/gold/viabilidad_olalla_provincias.csv` y
   resumida en las evidencias.
-- Columna informativa `parecido_cpd` (1-10): parecido del municipio con los que ya tienen CPD
+- Columna informativa `parecido_cpd` (0-100): parecido del municipio con los que ya tienen CPD
   según la regresión logística (predicción fuera de pliegue, sin ver su provincia). **No entra
   en la nota.** Correlación de Spearman con la nota provincial: 0,22 (no significativa): las
   dos partes del modelo miden cosas distintas.

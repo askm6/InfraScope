@@ -119,9 +119,30 @@ CLARO = Paleta(
 )
 
 CLAVE_ESTILO = "estilo"
-UMBRAL_MUY, UMBRAL_RESERVAS = 7.0, 5.0      # los del semáforo del contrato (muy recomendable desde 7, reservas desde 5)
+UMBRAL_MUY, UMBRAL_RESERVAS = 67.0, 44.0    # los del semáforo del contrato (muy recomendable desde 67, reservas desde 44)
 # Tramo de notas de cada clase (muy recomendable, con reservas, poco recomendable), para las muestras
-TRAMOS_CLASE = ((UMBRAL_MUY, 10.0), (UMBRAL_RESERVAS, UMBRAL_MUY - 0.01), (0.0, UMBRAL_RESERVAS - 0.01))
+TRAMOS_CLASE = ((UMBRAL_MUY, 100.0), (UMBRAL_RESERVAS, UMBRAL_MUY - 0.1), (0.0, UMBRAL_RESERVAS - 0.1))
+
+
+def _nota_a_rampa(nota):
+    """Pasa la nota de 0-100 a la escala interna de la rampa (0-10) por tramos, para que los cambios de
+    color de la rampa (en 5 y en 7) coincidan con los cortes del semáforo: 0..44 -> 0..5, 44..67 -> 5..7
+    y 67..100 -> 7..10."""
+    nota = min(max(nota, 0.0), 100.0)
+    if nota < UMBRAL_RESERVAS:
+        return nota / UMBRAL_RESERVAS * 5
+    if nota < UMBRAL_MUY:
+        return 5 + (nota - UMBRAL_RESERVAS) / (UMBRAL_MUY - UMBRAL_RESERVAS) * 2
+    return 7 + (nota - UMBRAL_MUY) / (100.0 - UMBRAL_MUY) * 3
+
+
+def _rampa_a_nota(valor):
+    """Inversa de _nota_a_rampa: la nota 0-100 donde la rampa interna (0-10) vale ese valor."""
+    if valor <= 5:
+        return valor / 5 * UMBRAL_RESERVAS
+    if valor <= 7:
+        return UMBRAL_RESERVAS + (valor - 5) / 2 * (UMBRAL_MUY - UMBRAL_RESERVAS)
+    return UMBRAL_MUY + (valor - 7) / 3 * (100.0 - UMBRAL_MUY)
 
 
 def _rgb(hexadecimal):
@@ -155,9 +176,9 @@ class Estilo(Enum):
         return st.session_state.get(CLAVE_ESTILO) or cls.OSCURO
 
     def rgb_nota(self, nota):
-        """Color de la rampa para una nota de 0 a 10 (interpolado entre sus tramos)."""
+        """Color de la rampa para una nota de 0 a 100 (interpolado entre sus tramos)."""
         tramos = [(n, _rgb(h)) for n, h in self.paleta.rampa]
-        nota = min(max(float(nota), 0.0), 10.0)
+        nota = _nota_a_rampa(float(nota))
         for (n0, c0), (n1, c1) in zip(tramos, tramos[1:]):
             if nota <= n1:
                 t = (nota - n0) / (n1 - n0)
@@ -186,13 +207,13 @@ class Estilo(Enum):
         return f"linear-gradient({angulo}deg, {self.hex_nota(desde)}, {self.hex_nota(hasta)})"
 
     def regla_clases(self):
-        """Fondo CSS de la regla de la nota: la rampa de 0 a 10, con un hueco fino en el 5 y en el 7."""
+        """Fondo CSS de la regla de la nota: la rampa de 0 a 100, con un hueco fino en el 44 y en el 67."""
         def tramo(desde, hasta, inicio, fin):
             return f"{self.hex_nota(desde)} {inicio}, {self.hex_nota(hasta)} {fin}"
         return ("linear-gradient(90deg, "
-                f"{tramo(0, 4.99, '0%', 'calc(50% - 1px)')}, transparent calc(50% - 1px) calc(50% + 1px), "
-                f"{tramo(5, 6.99, 'calc(50% + 1px)', 'calc(70% - 1px)')}, transparent calc(70% - 1px) calc(70% + 1px), "
-                f"{tramo(7, 10, 'calc(70% + 1px)', '100%')})")
+                f"{tramo(0, 43.9, '0%', 'calc(44% - 1px)')}, transparent calc(44% - 1px) calc(44% + 1px), "
+                f"{tramo(44, 66.9, 'calc(44% + 1px)', 'calc(67% - 1px)')}, transparent calc(67% - 1px) calc(67% + 1px), "
+                f"{tramo(67, 100, 'calc(67% + 1px)', '100%')})")
 
     def rayado_css(self):
         """Muestra de «protegido» para la leyenda: las mismas rayas que en el mapa."""
@@ -201,7 +222,7 @@ class Estilo(Enum):
                 f"rgb{tuple(base)} 1.5px 4px)")
 
     def degradado_css(self, angulo=90):
-        tramos = ", ".join(f"{h} {n * 10:.0f}%" for n, h in self.paleta.rampa)
+        tramos = ", ".join(f"{h} {_rampa_a_nota(n):.0f}%" for n, h in self.paleta.rampa)
         return f"linear-gradient({angulo}deg, {tramos})"
 
 
@@ -219,7 +240,7 @@ def _variables(estilo):
   --borde-fuerte:{p.borde_fuerte}; --texto:{p.texto}; --suave:{p.suave}; --tenue:{p.tenue}; --acento:{p.acento};
   --nota-verde:{colores_nota[0]}; --nota-amarilla:{colores_nota[1]}; --nota-roja:{colores_nota[2]};
   --acento-suave:{p.acento_suave}; --campo:{p.campo}; --sombra:{p.sombra}; --filtro-pista:{p.filtro_pista};
-  --velo:{p.velo}; --velo-medio:{p.velo_medio}; --fondo-mapa:{p.fondo_mapa}; --oro:rgb{tuple(p.torre_mejor)}; --c-muy:{estilo.hex_nota(8.5)}; --c-reservas:{estilo.hex_nota(6)}; --c-poco:{estilo.hex_nota(2.5)}; --c-descartado:rgb{tuple(p.descartado)}; --regla:{estilo.regla_clases()}; --rampa:{estilo.degradado_css()}; --rampa-diagonal:linear-gradient(135deg, {estilo.hex_nota(4.99)}, {estilo.hex_nota(6.99)}, {estilo.hex_nota(10)});
+  --velo:{p.velo}; --velo-medio:{p.velo_medio}; --fondo-mapa:{p.fondo_mapa}; --oro:rgb{tuple(p.torre_mejor)}; --c-muy:{estilo.hex_nota(85)}; --c-reservas:{estilo.hex_nota(60)}; --c-poco:{estilo.hex_nota(25)}; --c-descartado:rgb{tuple(p.descartado)}; --regla:{estilo.regla_clases()}; --rampa:{estilo.degradado_css()}; --rampa-diagonal:linear-gradient(135deg, {estilo.hex_nota(43.9)}, {estilo.hex_nota(66.9)}, {estilo.hex_nota(100)});
   --serif:'Instrument Serif', Georgia, serif; --m:{MARGEN}px; --barra:{ALTO_BARRA}px; --izq:{ANCHO_IZQ}px;
   --arriba: calc(var(--m) * 2 + var(--barra)); }}"""
 
