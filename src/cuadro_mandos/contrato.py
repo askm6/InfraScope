@@ -140,8 +140,10 @@ def archivos_que_faltan():
 @st.cache_data(show_spinner=False)
 def cargar_municipios():
     """Una fila por municipio (8.132): identificación, provincia, CCAA, coordenadas, notas por
-    dimensión (dim_*, 0-10), apto/motivo_descarte, marcas estimado_* y fuente_*, e indicadores."""
-    return pd.read_parquet(DATOS / "municipios_puntuacion.parquet")
+    dimensión (dim_*, 0-10), apto/motivo_descarte, marcas estimado_* y fuente_*, indicadores y la calidad
+    de sus datos (calidad_datos)."""
+    tabla = pd.read_parquet(DATOS / "municipios_puntuacion.parquet")
+    return pd.concat([tabla, calidad_datos(tabla)], axis=1)
 
 
 @st.cache_data(show_spinner=False)
@@ -211,25 +213,31 @@ def con_nota(municipios, pesos):
                              ranking=nota.rank(ascending=False, method="min").astype(int))
 
 
-def ordenar_por_nota(tabla, desempate="codigo_ine"):
-    """De mejor a peor nota y, a igual nota, por código: así un empate se decide siempre igual, lleguen las
-    filas en el orden que lleguen (la nota va redondeada a 2 decimales y hay empates)."""
-    return tabla.sort_values(["nota", desempate], ascending=[False, True])
+def ordenar_por_nota(tabla, desempate="codigo_ine", columna="nota"):
+    """De mejor a peor `columna` (la nota o, en modo Real, el VAN) y, a igual valor, por código: así un
+    empate se decide siempre igual, lleguen las filas en el orden que lleguen."""
+    return tabla.sort_values([columna, desempate], ascending=[False, True])
 
 
-def ranking_provincias(municipios_con_nota):
-    """Una fila por provincia: su nota es la de su mejor municipio apto (el CPD va en un solo
-    sitio) y ese municipio es el punto recomendado. Ordenado de mejor a peor; los empates, por código
-    (el municipio de código INE más bajo y la provincia de código más bajo)."""
+COLUMNAS_RENTABILIDAD = ("van_meur", "tir_pct", "anios_recuperacion")   # las da el simulador (modo Real)
+
+
+def ranking_provincias(municipios_con_nota, criterio="nota"):
+    """Una fila por provincia con su mejor municipio apto (el CPD va en un solo sitio), que es el punto
+    recomendado. El mejor se elige por `criterio`: la nota o, en modo Real, el VAN («van_meur», dónde es
+    más rentable). Ordenado de mejor a peor; los empates, por código (el municipio de código INE más
+    bajo y la provincia de código más bajo)."""
     aptos = municipios_con_nota[municipios_con_nota["apto"]]
-    mejores = ordenar_por_nota(aptos).drop_duplicates("codigo_provincia")
+    mejores = ordenar_por_nota(aptos, columna=criterio).drop_duplicates("codigo_provincia")
     resumen = aptos.groupby("codigo_provincia").agg(n_aptos=("codigo_ine", "size"),
                                                    nota_media=("nota", "mean"))
     columnas = ["codigo_provincia", "provincia", "codigo_ccaa", "ccaa", "nota", "semaforo", "color",
-                "codigo_ine", "municipio", "latitud", "longitud"]
+                "codigo_ine", "municipio", "latitud", "longitud",
+                *[c for c in (*COLUMNAS_RENTABILIDAD, *COLUMNAS_CALIDAD) if c in municipios_con_nota]]
     tabla = mejores[columnas].rename(columns={"codigo_ine": "codigo_ine_recomendado",
                                               "municipio": "municipio_recomendado"})
-    tabla = ordenar_por_nota(tabla.merge(resumen, on="codigo_provincia"), desempate="codigo_provincia")
+    tabla = ordenar_por_nota(tabla.merge(resumen, on="codigo_provincia"), desempate="codigo_provincia",
+                             columna=criterio)
     return tabla.assign(posicion=range(1, len(tabla) + 1)).reset_index(drop=True)
 
 
@@ -261,6 +269,42 @@ def datos_estimados(fila):
             avisos.append(f"{Dimension.de_clave(clave).etiqueta}: dato estimado a partir de "
                           f"{fila[f'fuente_{clave}']}")
     return avisos
+
+
+DIMENSIONES_CRITICAS = tuple(_CFG.get("dimensiones_criticas", ("energia", "agua", "clima")))
+COLUMNAS_CALIDAD = ("datos_suficientes", "cobertura_pct", "dimensiones_sin_datos", "datos_estimados")
+
+
+def _juntar(marcas, textos):
+    """Por fila, los textos de las columnas marcadas, separados por «; » («» si no hay ninguna)."""
+    return ["; ".join(t for t, si in zip(fila_textos, fila_marcas) if si)
+            for fila_marcas, fila_textos in zip(marcas, textos)]
+
+
+def calidad_datos(tabla):
+    """La calidad de los datos de cada municipio, para avisar igual en la ficha, el ranking, la comparación y
+    el CSV: cobertura_pct (% de indicadores con dato, propio o estimado), dimensiones_sin_datos (sin ningún
+    indicador: cuentan como un 5), datos_estimados (las que usan el dato de otro municipio, y de cuál) y
+    datos_suficientes (False si una dimensión crítica de config.yaml no tiene ningún dato: la nota no es fiable)."""
+    dimensiones = cargar_metadatos()["dimensiones"]
+    con_dato = {clave: tabla[[i["columna"] for i in lista if i["columna"] in tabla]].notna()
+                for clave, lista in dimensiones.items()}
+    disponibles = sum(m.sum(axis=1) for m in con_dato.values())
+    total = sum(len(lista) for lista in dimensiones.values())
+    sin = pd.DataFrame({clave: ~m.any(axis=1) for clave, m in con_dato.items()})
+    etiquetas = [Dimension.de_clave(clave).etiqueta for clave in sin.columns]
+    estimadas = [clave for clave in dimensiones if f"estimado_{clave}" in tabla]
+    marcas = np.column_stack([tabla[f"estimado_{k}"].fillna(False).astype(bool).to_numpy() for k in estimadas]) \
+        if estimadas else np.zeros((len(tabla), 0), bool)
+    textos = np.column_stack([[f"{Dimension.de_clave(k).etiqueta} (de {f})" for f in tabla[f"fuente_{k}"]]
+                              for k in estimadas]) if estimadas else np.zeros((len(tabla), 0), str)
+    criticas = [d for d in DIMENSIONES_CRITICAS if d in sin]
+    return pd.DataFrame({
+        "datos_suficientes": ~sin[criticas].any(axis=1) if criticas else True,
+        "cobertura_pct": (disponibles / total * 100).round(1),
+        "dimensiones_sin_datos": _juntar(sin.to_numpy(), [etiquetas] * len(sin)),
+        "datos_estimados": _juntar(marcas, textos),
+    }, index=tabla.index)
 
 
 def estimar_costes(municipios, inversion_meur, anios, refrigeracion):

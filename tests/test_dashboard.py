@@ -280,8 +280,21 @@ def test_el_menu_es_un_asistente_paso_a_paso():
     assert at.session_state["paso_menu"] == 2
 
 
-def test_el_modo_real_sin_modelos_dice_que_falta_y_no_inventa_notas():
+def _sin_cache_de_datos():
     from src.cuadro_mandos import datos
+    datos.municipios.clear()
+    datos.provincias.clear()
+
+
+def test_el_modo_real_sin_modelos_dice_que_falta_y_no_inventa_notas(monkeypatch):
+    from src.cuadro_mandos import datos
+    from src.cuadro_mandos import modelos_reales
+    # Se quita el índice a propósito (como antes de conectarlo) para ver que el modo Real no se inventa nada
+    monkeypatch.setattr(modelos_reales, "nota_viabilidad",
+                        modelos_reales.pendiente(modelos_reales.INDICE)(lambda municipios, pesos: None))
+    monkeypatch.setattr(modelos_reales, "consumos",
+                        modelos_reales.pendiente(modelos_reales.CONSUMOS)(lambda municipios, proyecto: None))
+    _sin_cache_de_datos()
     at = arrancar()
     at.button_group(key="fuente_datos").set_value(datos.Fuente.REAL).run()
     assert not at.exception
@@ -290,6 +303,31 @@ def test_el_modo_real_sin_modelos_dice_que_falta_y_no_inventa_notas():
     assert '"texto":"10,0"' not in mapa_json and "provincias_sin_notas" in mapa_json          # España en gris, sin notas
     at.button(key="ver_vista_previa").click().run()                                         # y se vuelve a la vista previa
     assert at.session_state["fuente_datos"] is datos.Fuente.PREVIA and '"texto":"10,0"' in at.get("deck_gl_json_chart")[0].proto.json
+    _sin_cache_de_datos()
+
+
+def test_el_modo_real_usa_los_modelos_conectados():
+    """Con los modelos de Pol conectados: la nota de 1 a 10, la rentabilidad en la ficha y el ranking por VAN."""
+    from src.cuadro_mandos import datos
+    from src.cuadro_mandos import modelos_reales
+    from src.cuadro_mandos.ranking import ORDEN
+    assert all(modelos_reales.conectado(m) for m in modelos_reales.MODELOS)
+    _sin_cache_de_datos()
+    at = arrancar()
+    at.button_group(key="fuente_datos").set_value(datos.Fuente.REAL).run()
+    assert not at.exception
+    mapa_json = at.get("deck_gl_json_chart")[0].proto.json
+    assert "provincias_sin_notas" not in mapa_json and '"texto":"10,0"' not in mapa_json   # la nota real no se estira
+    filas_pulsables(at)[1].click().run()
+    assert not at.exception
+    assert "VAN" in texto(at) and "TIR" in texto(at) and "Recuperación" in texto(at)
+    at.button_group(key=estado.PANTALLA).set_value(estado.Pantalla.RANKING).run()
+    at.button_group(key=ORDEN).set_value("van_meur").run()
+    assert not at.exception and "rentable" in texto(at) and len(filas_ranking(at)) == 52
+    proyecto = datos.Proyecto(20, 10, c.Refrigeracion.EVAPORATIVA, datos.pesos_como_tupla(c.Prioridad.EQUILIBRADA.pesos),
+                              datos.Fuente.REAL)
+    van = datos.provincias(proyecto, "van_meur")["van_meur"]
+    assert van.is_monotonic_decreasing
 
 
 def test_al_conectar_los_modelos_el_modo_real_da_las_mismas_tablas(monkeypatch):
@@ -304,7 +342,7 @@ def test_al_conectar_los_modelos_el_modo_real_da_las_mismas_tablas(monkeypatch):
         municipios, p.inversion_meur, p.anios, p.refrigeracion)[list(modelos_reales.COLUMNAS_CONSUMOS)])
     previa = datos.Proyecto(20, 10, c.Refrigeracion.EVAPORATIVA, datos.pesos_como_tupla(c.Prioridad.EQUILIBRADA.pesos))
     real = dataclasses.replace(previa, fuente=datos.Fuente.REAL)
-    assert modelos_reales.conectado(modelos_reales.INDICE) and not modelos_reales.conectado(modelos_reales.SIMULADOR)
+    assert modelos_reales.conectado(modelos_reales.INDICE) and modelos_reales.conectado(modelos_reales.CONSUMOS)
     tabla_real, tabla_previa = modelos_reales.municipios(real), datos.municipios(previa)
     assert set(tabla_previa.columns) <= set(tabla_real.columns)
     assert tabla_real["nota"].equals(tabla_previa["nota"])
@@ -318,7 +356,7 @@ def test_datos_y_apariencia_van_escondidos_en_el_menu_de_perfil():
     at.button_group(key="fuente_datos").set_value(datos.Fuente.REAL).run()          # se siguen pudiendo elegir
     at.button_group(key=CLAVE_ESTILO).set_value(Estilo.CLARO).run()
     assert not at.exception
-    assert "0 de 5 modelos conectados" in texto(at)
+    assert "5 de 5 modelos conectados" in texto(at)
     assert at.session_state[CLAVE_ESTILO] is Estilo.CLARO
 
 

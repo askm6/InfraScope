@@ -117,7 +117,9 @@ España en el ámbar más intenso. Los colores son los mismos en modo claro y os
 
 ### Barra superior
 
-- **Mapa / Ranking**: cambia de pantalla.
+- **Mapa / Ranking / Comparar / Previsiones / Modelos**: cambia de pantalla. Todas enseñan arriba la tira
+  del escenario (qué datos, inversión, años, refrigeración, prioridad, métrica y filtros). El detalle de cada
+  vista está en [visualizacion.md](visualizacion.md).
 - **Tu proyecto**: abre un asistente de cuatro pasos y un resumen:
   1. Inversión: de 5 a 1.000 M€ (por defecto, 20 M€).
   2. Años de funcionamiento: de 5 a 30 (por defecto, 10).
@@ -148,6 +150,8 @@ ficha del municipio recomendado (o del que se pulse en el mapa):
 - coordenadas del punto de referencia (un clic las selecciona para copiarlas) y botón para
   abrirlas en Google Maps;
 - avisos: por qué no es apto, qué dimensiones no tienen datos y qué datos son estimados;
+- botones **Ficha completa** (todos sus datos, con la fuente y la fecha de cada uno y los estimados marcados)
+  y **Comparar** (lo lleva a la pantalla Comparar);
 - **por qué saca esta nota**: lo que aporta cada dimensión con los pesos elegidos;
 - **tu centro de datos aquí**: potencia y coste de la luz y el agua en los años elegidos;
 - los tres mejores sitios de la provincia.
@@ -158,6 +162,32 @@ Las 52 provincias de mejor a peor, con su nota, su mejor municipio, su punto de 
 de luz y agua. Se pueden filtrar por comunidad autónoma, descargar en CSV y pulsar una fila para
 verla en el mapa. El mapa y el ranking usan la **misma tabla** (`datos.provincias(proyecto)`), así
 que siempre enseñan el mismo escenario.
+
+En modo Real, con el simulador conectado, se puede **ordenar por rentabilidad**. Entonces el mejor
+sitio de cada provincia es el de más VAN con el proyecto del usuario (no el de mejor nota), las
+provincias van de más a menos VAN y la última columna es el VAN, con la TIR y si se recupera la inversión.
+También se puede filtrar «Solo con VAN positivo»; si no queda ninguna provincia, lo explica.
+
+Cada sitio recomendado lleva un icono si alguno de sus datos es estimado (ⓘ) o si no tiene datos
+suficientes (⚠). Hay dos descargas, con los parámetros del escenario, las unidades y las versiones de los
+datos y los modelos en la cabecera: el ranking que se ve y los 8.132 municipios
+([visualizacion.md](visualizacion.md#exportación)).
+
+### Comparar, Previsiones y Modelos
+
+- **Comparar**: dos o tres municipios lado a lado con las mismas escalas (nota de 0 a 10, dinero en M€), un
+  radar con las 8 dimensiones, sus indicadores lado a lado y su CSV.
+- **Previsiones**: cada serie prevista hasta los años del proyecto, con lo que pasó, el intervalo del 95 %, su
+  error frente a repetir el año anterior y sus límites.
+- **Modelos**: cómo de buenos son la nota, el clasificador, las previsiones y la rentabilidad, y cómo leerlo.
+
+Están descritas en [visualizacion.md](visualizacion.md) y verificadas en
+[evidencias/P15.md](evidencias/P15.md).
+
+### Si algo de lo elegido no vale
+
+Si se ponen todos los pesos a 0 no hay nota que calcular: la app sigue con los pesos de la prioridad elegida y
+lo dice en el menú y en la tira del escenario de todas las pantallas. No cambia nada a escondidas.
 
 ## Costes estimados
 
@@ -202,6 +232,19 @@ docstring. Cuando estén los dos necesarios, el mapa, las fichas y el ranking sa
 reales sin tocar nada más. El test
 `test_al_conectar_los_modelos_el_modo_real_da_las_mismas_tablas` comprueba ese contrato.
 
+**Conectados ahora (versión de Pol, pendiente de que el grupo elija):**
+
+| Función | Llama a | Antes hay que ejecutar |
+|---|---|---|
+| `nota_viabilidad` | `src/scoring.py` ([puntuacion.md](puntuacion.md)) | Nada: se calcula al momento |
+| `consumos` y `economia` | `src/simulador_pol.py` ([simulacion_pol.md](simulacion_pol.md)) | `python -m src.previsiones_pol` (el precio de la luz; si falta, se usa el de `config.yaml`) |
+| `previsiones` | `data/gold/previsiones_pol.parquet` ([previsiones_pol.md](previsiones_pol.md)) | `python -m src.previsiones_pol` |
+| `probabilidad_cpd` | `data/gold/probabilidad_cpd_pol.parquet` ([modelos_pol.md](modelos_pol.md)) | `python -m src.modelos_pol` |
+
+La ficha enseña entonces el VAN, la TIR, los años para recuperar la inversión y el parecido con los
+CPD reales. La nota real no se estira de 0 a 10, así que el mapa tiene menos provincias en ámbar que
+en la vista previa (5 de 52 con el perfil equilibrado).
+
 ## Organización del código
 
 | Archivo | Qué hace |
@@ -214,8 +257,14 @@ reales sin tocar nada más. El test
 | `src/cuadro_mandos/barra.py` | Barra superior, asistente «Tu proyecto» y menú de perfil. |
 | `src/cuadro_mandos/mapa.py` | Capas de pydeck y encuadre del mapa (España y cada provincia). |
 | `src/cuadro_mandos/tarjetas.py` | Tarjetas sobre el mapa: España, ficha de la provincia, leyenda, modelos pendientes y aviso de que faltan los datos. |
-| `src/cuadro_mandos/ranking.py` | Pantalla de ranking con filtro y CSV. |
-| `src/cuadro_mandos/componentes.py` | Piezas de HTML reutilizables (filas, métricas, barras). |
+| `src/cuadro_mandos/ranking.py` | Pantalla de ranking con filtros, avisos de calidad y CSV. |
+| `src/cuadro_mandos/vista_comparar.py` | Pantalla Comparar: 2 o 3 municipios, radar e indicadores lado a lado. |
+| `src/cuadro_mandos/vista_previsiones.py` | Pantalla Previsiones: historia, previsión, intervalo, error y límites. |
+| `src/cuadro_mandos/vista_modelos.py` | Pantalla Modelos: resultados de cada modelo y cómo leerlos. |
+| `src/cuadro_mandos/ficha.py` | Ficha completa de un municipio (fuente y fecha de cada dato) y sus avisos. |
+| `src/cuadro_mandos/escenario.py` | Tira del escenario, versiones de datos y modelos, y exportación en CSV. |
+| `src/cuadro_mandos/graficos.py` | Aspecto común de los gráficos de Plotly (modo oscuro y claro). |
+| `src/cuadro_mandos/componentes.py` | Piezas de HTML reutilizables (filas, métricas, barras, «Tu centro de datos aquí»). |
 | `src/cuadro_mandos/estado.py` | Estado de la sesión: pantalla, provincia y municipio elegidos, clics en el mapa. |
 | `src/cuadro_mandos/pantalla.py` | Mide la ventana del navegador para que España quepa entera. |
 | `src/cuadro_mandos/estilo.py` | Colores de las notas y CSS de los modos oscuro y claro. |
@@ -224,7 +273,7 @@ reales sin tocar nada más. El test
 
 ## Pruebas
 
-`tests/test_dashboard.py` tiene 32 pruebas, casi todas con `AppTest` de Streamlit (sin
+`tests/test_dashboard.py` tiene 33 pruebas, casi todas con `AppTest` de Streamlit (sin
 navegador):
 - la app carga sin errores y se abren y cierran provincias;
 - la prioridad cambia el orden;
@@ -234,19 +283,35 @@ navegador):
 - los colores y el encuadre en distintas pantallas;
 - los empates, el aviso cuando faltan datos y las coordenadas.
 
+`tests/test_dashboard_vistas.py` tiene 32 más, para las vistas de la #64:
+- la calidad de los datos (Ceuta y Melilla sin datos suficientes, el clima estimado);
+- el CSV: parámetros, unidades, versiones, las mismas filas que la pantalla y los estimados marcados;
+- cada pantalla nueva carga y enseña el escenario;
+- el ranking con un solo resultado y sin ninguno;
+- la ficha completa con sus fuentes y fechas;
+- Comparar: desde la ficha, añadir, quitar, el radar de 0 a 10;
+- las previsiones con su intervalo y sin sus archivos;
+- los resultados de los modelos y la comprobación con los CPD reales;
+- los pesos a 0 no cambian la nota a escondidas, y los filtros no se pierden al cambiar de pantalla;
+- el mapa, el ranking, la ficha y el CSV dan lo mismo, y cambiar el escenario lo cambia todo.
+
 Se saltan solas si no están los datos de `data/gold/cuadro_mandos/`.
 
 ```powershell
-pytest tests/test_dashboard.py
+pytest tests/test_dashboard.py tests/test_dashboard_vistas.py
 ```
 
 Las comprobaciones de la issue #63, con sus resultados, están en
-[evidencias/P14.md](evidencias/P14.md).
+[evidencias/P14.md](evidencias/P14.md); las de la #64, en [evidencias/P15.md](evidencias/P15.md).
 
 ## Limitaciones conocidas
 
-- La nota y los costes son provisionales hasta que se conecten los modelos (#56, #61 y #79).
-- La pantalla principal no dice que la nota es provisional (solo el menú de perfil y la ficha,
-  para los costes), y la app no usa todavía la validación compartida del CPD de `src/cpd.py`. Ver
+- En la vista previa, la nota y los costes son provisionales. En modo Real salen de los modelos conectados
+  en `modelos_reales.py` (ahora, los de Pol, a la espera de que el grupo elija).
+- La pantalla del mapa no dice que la nota de la vista previa es provisional (las demás pantallas lo dicen en
+  la tira del escenario), y la app no usa todavía la validación compartida del CPD de `src/cpd.py`. Ver
   [evidencias/P14.md](evidencias/P14.md).
-- Quedan por hacer el comparador, las previsiones y la pestaña de datos y modelos (#38 y #64).
+- La fuente y la fecha de cada indicador de la ficha completa están escritas a mano en `ficha.INDICADORES` a
+  partir de los scripts de limpieza: si se actualizan los datos, hay que revisarlas.
+- Si se edita el código con la app abierta, Streamlit recarga solo parte de los módulos y puede fallar
+  (`StreamlitDefaultNotInOptionsError`): hay que reiniciar `streamlit run`.

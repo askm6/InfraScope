@@ -20,7 +20,13 @@ from src.cuadro_mandos import modelos_reales
 from src.cuadro_mandos import pantalla
 from src.cuadro_mandos import ranking
 from src.cuadro_mandos import tarjetas
+from src.cuadro_mandos import vista_comparar
+from src.cuadro_mandos import vista_modelos
+from src.cuadro_mandos import vista_previsiones
 from src.cuadro_mandos.estilo import Estilo, inyectar_css, lienzo_de_provincia
+
+OTRAS_PANTALLAS = {estado.Pantalla.COMPARAR: vista_comparar, estado.Pantalla.PREVISIONES: vista_previsiones,
+                   estado.Pantalla.MODELOS: vista_modelos}
 
 
 
@@ -93,8 +99,11 @@ def main():
         return
     en_mapa = vista is estado.Pantalla.MAPA
     dibujar_mapa(proyecto, tabla_provincias, estilo, en_mapa, tamano)
-    if not en_mapa:
+    if vista is estado.Pantalla.RANKING:
         ranking.dibujar(proyecto, tabla_provincias, estilo)
+        return
+    if vista in OTRAS_PANTALLAS:                       # Comparar, Previsiones y Modelos (#64), sobre el mapa
+        OTRAS_PANTALLAS[vista].dibujar(proyecto, estilo)
         return
     if st.session_state[estado.PROVINCIA] is None:
         tarjetas.top(tabla_provincias, proyecto, estilo)

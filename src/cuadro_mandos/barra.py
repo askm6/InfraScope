@@ -19,7 +19,10 @@ PRIORIDAD = {
     c.Prioridad.REFRIGERACION: ":material/water_drop: Agua y clima", c.Prioridad.BAJO_RIESGO: ":material/shield: Bajo riesgo",
 }
 PRIORIDAD_CORTA = {p: texto.split(": ", 1)[1] for p, texto in PRIORIDAD.items()}
-PANTALLA = {estado.Pantalla.MAPA: ":material/public: Mapa", estado.Pantalla.RANKING: ":material/leaderboard: Ranking"}
+PANTALLA = {estado.Pantalla.MAPA: ":material/public: Mapa", estado.Pantalla.RANKING: ":material/leaderboard: Ranking",
+            estado.Pantalla.COMPARAR: ":material/compare_arrows: Comparar",
+            estado.Pantalla.PREVISIONES: ":material/timeline: Previsiones",
+            estado.Pantalla.MODELOS: ":material/fact_check: Modelos"}
 INVERSION, ANIOS, REFRIGERACION, PRIORIDAD_CLAVE = "inversion", "anios", "refrigeracion", "prioridad"
 DEFECTO = {INVERSION: 20, ANIOS: 10, REFRIGERACION: c.Refrigeracion.EVAPORATIVA, PRIORIDAD_CLAVE: c.Prioridad.EQUILIBRADA}
 
@@ -142,12 +145,22 @@ def _info_refrigeracion(refrigeracion):
             f"{_coma(refrigeracion.wue_l_kwh)} L de agua por kWh</small></div></div>")
 
 
+def aviso_pesos_a_cero(prioridad):
+    return (f"Todos los pesos están a 0 y así no hay nota: se usan los de «{PRIORIDAD_CORTA[prioridad]}» "
+            "hasta que subas alguno.")
+
+
 def _pesos(prioridad):
+    """Los pesos (que suman 1) y, si los elegidos no valen (todos a 0), el aviso de qué se usa en su lugar:
+    nunca se cambian a escondidas."""
     with st.expander("Ajustar a mano el peso de cada criterio", icon=":material/tune:"):
         pesos = {d: st.slider(f":material/{ui.ICONO_DIMENSION[d]}: {d.etiqueta}", 0, 100, round(p * 100),
                               key=f"peso_{prioridad.name}_{d.name}")
                  for d, p in prioridad.pesos.items()}
-    return c.normalizar_pesos(pesos)
+        if sum(pesos.values()) == 0:
+            ui.html(ui.nota_aviso(aviso_pesos_a_cero(prioridad)))
+            return c.normalizar_pesos(prioridad.pesos), aviso_pesos_a_cero(prioridad)
+    return c.normalizar_pesos(pesos), ""
 
 
 def _lo_que_mas_pesa(pesos):
@@ -218,11 +231,12 @@ def _menu_proyecto():
                                  label_visibility="collapsed", on_change=_sin_vacio,
                                  args=(PRIORIDAD_CLAVE, DEFECTO[PRIORIDAD_CLAVE])) or DEFECTO[PRIORIDAD_CLAVE]
             pista = st.empty()
-            pesos = _pesos(prioridad)
+            pesos, aviso = _pesos(prioridad)
             with pista:
                 ui.html(f"<div class='info-refrigeracion'><p><b>{escape(PRIORIDAD_CORTA[prioridad])}.</b> "
                         f"{PRIORIDAD_TEXTO[prioridad]}</p>{_lo_que_mas_pesa(pesos)}</div>")
-        proyecto = Proyecto(inversion, anios, refrigeracion, datos.pesos_como_tupla(pesos), fuente=_fuente())
+        proyecto = Proyecto(inversion, anios, refrigeracion, datos.pesos_como_tupla(pesos), fuente=_fuente(),
+                            prioridad=prioridad.name, aviso=aviso)
         with st.container(key="paso_menu_4"):
             try:
                 mejor = _mejor_en_vivo(datos.provincias(proyecto).iloc[0])

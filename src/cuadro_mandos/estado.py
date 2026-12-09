@@ -12,17 +12,45 @@ import streamlit as st
 class Pantalla(Enum):
     MAPA = "Mapa"
     RANKING = "Ranking"
+    COMPARAR = "Comparar"
+    PREVISIONES = "Previsiones"
+    MODELOS = "Modelos"
 
 
 PROVINCIA, MUNICIPIO, VERSION_MAPA, PANTALLA, CLICS = "provincia", "municipio", "version_mapa", "pantalla", "clics"
+COMPARADOS = "comparados"             # códigos INE de los municipios de la pantalla Comparar (de 0 a 3)
+MAX_COMPARADOS = 3
 MAPAS = ("mapa",)                     # gráficos pydeck que aceptan clics
 CAPAS_PROVINCIA = ("provincias",)
 
 
 def iniciar():
     for clave, valor in ((PROVINCIA, None), (MUNICIPIO, None), (VERSION_MAPA, 0), (PANTALLA, Pantalla.MAPA),
-                         (CLICS, 0)):
+                         (CLICS, 0), (COMPARADOS, None)):
         st.session_state.setdefault(clave, valor)
+
+
+def recordar(clave):
+    """Antes de dibujar un control: le devuelve el valor que tenía. Streamlit borra el valor de los controles
+    que no se dibujan, así que al ir a otra pantalla y volver se perdían los filtros elegidos."""
+    guardado = f"{clave}__guardado"
+    if clave not in st.session_state and guardado in st.session_state:
+        st.session_state[clave] = st.session_state[guardado]
+
+
+def guardar(clave, valor):
+    """Después de dibujarlo: apunta su valor para recordar() (y lo devuelve, para usarlo en línea)."""
+    st.session_state[f"{clave}__guardado"] = valor
+    return valor
+
+
+def comparar(codigo_ine):
+    """Añade un municipio a la comparación (si cabe, quitando el más antiguo) y abre la pantalla Comparar."""
+    actuales = list(st.session_state.get(COMPARADOS) or [])
+    if codigo_ine not in actuales:
+        actuales = (actuales + [codigo_ine])[-MAX_COMPARADOS:]
+    st.session_state[COMPARADOS] = actuales
+    st.session_state[PANTALLA] = Pantalla.COMPARAR
 
 
 def id_capa(nombre):

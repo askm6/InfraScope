@@ -5,6 +5,7 @@ Los iconos son de Material Symbols (la misma familia que usa Streamlit), no emoj
 from enum import Enum
 from html import escape
 
+import pandas as pd
 import streamlit as st
 
 from src.cuadro_mandos.datos import c
@@ -19,10 +20,10 @@ DIMENSION_POR_ETIQUETA = {d.etiqueta: d for d in c.Dimension}
 
 class ModeloPendiente(Enum):
     """Lo que mostrarán los modelos cuando estén listos (issue, título, unidad)."""
-    RECUPERACION = ("#43", "Recuperación", "años")
-    VAN = ("#43", "VAN", "M€")
-    TIR = ("#43", "TIR", "%")
-    PROBABILIDAD = ("#41", "Similitud con CPD reales", "%")
+    RECUPERACION = ("#62", "Recuperación", "años")
+    VAN = ("#62", "VAN", "M€")
+    TIR = ("#62", "TIR", "%")
+    PROBABILIDAD = ("#59", "Similitud con CPD reales", "%")
 
     def __init__(self, issue, titulo, unidad):
         self.issue, self.titulo, self.unidad = issue, titulo, unidad
@@ -30,6 +31,12 @@ class ModeloPendiente(Enum):
 
 def html(contenido):
     st.markdown(contenido, unsafe_allow_html=True)
+
+
+def estilos(*bloques):
+    """Une varios «<style>…</style>» en uno solo. Dos seguidos en el mismo texto rompen el Markdown: el segundo
+    empieza en la línea en la que acaba el primero y todo lo que va detrás acaba dentro del estilo, sin verse."""
+    return "<style>" + "\n".join(b.strip().removeprefix("<style>").removesuffix("</style>") for b in bloques) + "</style>"
 
 
 def icono(nombre, tamano=18):
@@ -93,6 +100,38 @@ def pendiente(modelo):
 
 def rejilla(piezas):
     return "<div class='metricas'>" + "".join(piezas) + "</div>"
+
+
+def aviso_real(proyecto):
+    """De dónde salen los números del modo Real (el precio de la luz puede ser la previsión o el fijo)."""
+    from src.cuadro_mandos import modelos_reales
+    texto = modelos_reales.precio_luz_texto(proyecto.anios)
+    return (f"{texto[0].upper()}{texto[1:]}, y los supuestos del simulador (ingresos, ocupación, personal y "
+            "mantenimiento), en euros de hoy.")
+
+
+def _rentabilidad(fila, proyecto):
+    """VAN, TIR, años para recuperar la inversión y parecido con los CPD reales (modo Real). Un valor que el
+    simulador no pudo calcular sale como «—», nunca como un número."""
+    van, tir, anios = fila.get("van_meur"), fila.get("tir_pct"), fila.get("anios_recuperacion")
+    piezas = [metrica(f"VAN · {proyecto.anios} años", "—" if pd.isna(van) else numero(van), "" if pd.isna(van) else "M€"),
+              metrica("TIR", "—" if pd.isna(tir) else numero(tir), "" if pd.isna(tir) else "%"),
+              metrica("Recuperación", "No" if pd.isna(anios) else numero(anios),
+                      f"en {proyecto.anios} años" if pd.isna(anios) else "años")]
+    if pd.notna(fila.get("probabilidad_cpd")):
+        piezas.append(metrica("Parecido a CPD", numero(fila["probabilidad_cpd"] * 100, 0), "%"))
+    return piezas
+
+
+def bloque_cpd(fila, proyecto):
+    """«Tu centro de datos aquí»: coste de la luz y el agua, potencia y, en modo Real, la rentabilidad. Lo mismo
+    en la tarjeta del mapa, en la ficha completa y en Comparar."""
+    real = "van_meur" in fila.index                 # el simulador está conectado (aunque algún valor falte)
+    piezas = [metrica(f"Energía y agua · {proyecto.anios} años", numero(fila["coste_operativo_meur"]), "M€"),
+              metrica("Potencia", numero(proyecto.potencia_mw), "MW"), *(_rentabilidad(fila, proyecto) if real else [])]
+    pendientes = "" if real else "<div class='pendientes'>" + "".join(pendiente(m) for m in ModeloPendiente) + "</div>"
+    aviso = escape(aviso_real(proyecto)) if real else c.AVISO_COSTES
+    return rejilla(piezas) + pendientes + f"<div class='aviso' style='margin-top:6px'>{aviso}</div>"
 
 
 def nota_aviso(texto):

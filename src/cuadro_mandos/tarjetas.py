@@ -6,11 +6,13 @@
 """
 from html import escape
 
+import pandas as pd
 import streamlit as st
 
 from src.cuadro_mandos import componentes as ui
 from src.cuadro_mandos import datos
 from src.cuadro_mandos import estado
+from src.cuadro_mandos import ficha
 from src.cuadro_mandos import modelos_reales
 from src.cuadro_mandos.datos import c
 from src.cuadro_mandos.estilo import TRAMOS_CLASE, UMBRAL_MUY, UMBRAL_RESERVAS
@@ -146,9 +148,9 @@ def detalle(proyecto, ranking, estilo):
     with st.container(key="detalle"):
         _cabecera(fila, prov, len(ranking), es_mejor, estilo)
         _coordenadas(fila)
-        avisos = [fila["motivo_descarte"]] if not fila["apto"] else []
-        for aviso in avisos + c.dimensiones_sin_datos(fila) + c.datos_estimados(fila):
+        for aviso in ficha.avisos(fila):
             ui.html(ui.nota_aviso(aviso))
+        _acciones(fila, proyecto, estilo)
         ui.html(ui.seccion("Por qué saca esta nota") + ui.barras_dimensiones(fila, proyecto.pesos_dict, estilo))
         _tu_cpd(fila, proyecto)
         _otros_sitios(proyecto, codigo, elegido, estilo)
@@ -181,11 +183,16 @@ def _coordenadas(fila):
 
 
 def _tu_cpd(fila, proyecto):
-    ui.html(ui.seccion("Tu centro de datos aquí") + ui.rejilla([
-        ui.metrica(f"Energía y agua · {proyecto.anios} años", ui.numero(fila["coste_operativo_meur"]), "M€"),
-        ui.metrica("Potencia", ui.numero(proyecto.potencia_mw), "MW")])
-        + "<div class='pendientes'>" + "".join(ui.pendiente(m) for m in ui.ModeloPendiente) + "</div>"
-        + f"<div class='aviso' style='margin-top:6px'>{c.AVISO_COSTES}</div>")
+    ui.html(ui.seccion("Tu centro de datos aquí") + ui.bloque_cpd(fila, proyecto))
+
+
+def _acciones(fila, proyecto, estilo):
+    """Abrir la ficha completa (todos los datos con su fuente) o llevar el municipio a Comparar."""
+    with st.container(horizontal=True, key="detalle_acciones"):
+        if st.button("Ficha completa", icon=":material/description:", key="abrir_ficha", width="stretch"):
+            ficha.abrir(proyecto, fila["codigo_ine"], estilo)
+        st.button("Comparar", icon=":material/compare_arrows:", key="llevar_a_comparar", width="stretch",
+                  on_click=estado.comparar, args=(fila["codigo_ine"],), help="Ponerlo al lado de otros municipios")
 
 
 def _otros_sitios(proyecto, codigo, elegido, estilo):

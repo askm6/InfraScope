@@ -33,6 +33,8 @@ class Proyecto:
     refrigeracion: c.Refrigeracion
     pesos: tuple          # ((nombre de Dimension, peso), ...) para poder usarlo de clave de caché
     fuente: Fuente = Fuente.PREVIA   # vista previa (lo de ahora) o real (los modelos)
+    prioridad: str = c.Prioridad.EQUILIBRADA.name   # el perfil elegido (sus pesos pueden estar ajustados a mano)
+    aviso: str = ""       # si algo de lo elegido no vale y se usa otra cosa, qué y por qué (se enseña siempre)
 
     @property
     def pesos_dict(self):
@@ -63,10 +65,11 @@ def municipios(proyecto):
 
 
 @st.cache_data(show_spinner=False)
-def provincias(proyecto):
-    """Una fila por provincia (nota de su mejor municipio apto), de mejor a peor."""
+def provincias(proyecto, criterio="nota"):
+    """Una fila por provincia con su mejor municipio apto, de mejor a peor por `criterio` (la nota o, en
+    modo Real, el VAN: «van_meur»)."""
     tabla = municipios(proyecto)
-    ranking = c.ranking_provincias(tabla)
+    ranking = c.ranking_provincias(tabla, criterio)
     costes = tabla.set_index("codigo_ine")["coste_operativo_meur"]
     return ranking.assign(coste_operativo_meur=ranking["codigo_ine_recomendado"].map(costes))
 

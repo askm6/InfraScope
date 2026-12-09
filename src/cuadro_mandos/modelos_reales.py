@@ -14,6 +14,10 @@ columnas). El test test_al_conectar_los_modelos_el_modo_real_da_las_mismas_tabla
 """
 import functools
 from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
 
 from src.cuadro_mandos import contrato as c
 
@@ -63,32 +67,102 @@ def pendiente(modelo):
 
 
 # ---------------- Aquí se conecta cada modelo ----------------
+# Conectados los de Pol (sin subir: el grupo elegirá qué versión se queda). Para cambiar de versión, basta
+# con que cada función llame a otro módulo y devuelva lo mismo.
 
-@pendiente(INDICE)
+GOLD = Path(__file__).resolve().parents[2] / "data" / "gold"
+PREVISIONES_PARQUET = GOLD / "previsiones_pol.parquet"
+METRICAS_PREVISIONES_PARQUET = GOLD / "previsiones_pol_metricas.parquet"
+HISTORIA_PREVISIONES_PARQUET = GOLD / "previsiones_pol_historia.parquet"
+PROBABILIDAD_PARQUET = GOLD / "probabilidad_cpd_pol.parquet"
+CLASIFICADOR_JSON = GOLD.parent / "modelos" / "clasificador_pol.json"
+
+
+def _refrigeracion(proyecto):
+    return proyecto.refrigeracion.name.lower()          # AIRE -> «aire», como en config.yaml
+
+
+def _precios_anuales():
+    """Precio medio previsto de la luz (€/MWh) de cada año completo de la previsión (pd.Series año -> precio)."""
+    from src import previsiones_pol
+    previstas = pd.read_parquet(PREVISIONES_PARQUET)
+    meses = previstas[previstas["serie"] == "precio_luz"].groupby("anio").size()
+    return previsiones_pol.precio_anual(previstas).loc[meses[meses == 12].index]     # solo años completos
+
+
+def _precios_luz(anios):
+    """Precio previsto de la luz (€/MWh) de cada uno de los `anios` años completos siguientes. Sin
+    previsiones (python -m src.previsiones_pol), el precio de referencia de config.yaml. Si la previsión
+    tiene menos años completos (con 30 años de proyecto le falta uno), los que faltan repiten el ÚLTIMO año
+    previsto, que es lo mismo que hace el modelo al extrapolar (repite el perfil de su último año), y
+    precio_luz_texto lo dice."""
+    from src import simulador_pol
+    if not PREVISIONES_PARQUET.exists():
+        return np.full(anios, simulador_pol.economia()["precio_luz_defecto_eur_mwh"])
+    anual = _precios_anuales().to_numpy(float)
+    if len(anual) >= anios:
+        return anual[:anios]
+    return np.concatenate([anual, np.full(anios - len(anual), anual[-1])])
+
+
+def precio_luz_texto(anios):
+    """De dónde sale el precio de la luz del simulador, en una frase (para la ficha, el ranking y el CSV)."""
+    from src import simulador_pol
+    if not PREVISIONES_PARQUET.exists():
+        precio = simulador_pol.economia()["precio_luz_defecto_eur_mwh"]
+        return (f"con el precio fijo de la luz de config.yaml ({precio:g} €/MWh), porque no hay previsiones "
+                "(python -m src.previsiones_pol)")
+    anual = _precios_anuales()
+    ultimo = anual.index[min(anios, len(anual)) - 1]                   # el último año previsto que se usa
+    texto = f"con la previsión del precio de la luz año a año ({anual.index[0]}-{ultimo})"
+    if len(anual) < anios:
+        faltan = anios - len(anual)
+        texto += (f"; {'el último año repite' if faltan == 1 else f'los {faltan} últimos años repiten'} el precio "
+                  f"de {anual.index[-1]}, porque la previsión no llega a {anios} años completos")
+    return texto
+
+
 def nota_viabilidad(municipios, pesos):
-    """Nota de 0 a 10 de cada municipio: pd.Series con el mismo índice que `municipios`. `pesos` es
-    {Dimension: peso} (suman 1), lo que elige el usuario en «¿Qué es lo más importante para ti?»."""
+    """Nota de 1 a 10 de cada municipio (src/scoring.py, #56): pd.Series con el mismo índice que
+    `municipios`. `pesos` es {Dimension: peso}, lo que elige el usuario en «¿Qué es lo más importante?»."""
+    from src import scoring
+    resultado = scoring.puntuar(municipios, {d.clave: p for d, p in pesos.items()})
+    return pd.Series(resultado["nota"].to_numpy(), index=municipios.index)
 
 
-@pendiente(CLASIFICADOR)
 def probabilidad_cpd(municipios):
-    """De 0 a 1, cuánto se parece cada sitio a los CPD que ya existen: pd.Series con el mismo índice."""
+    """De 0 a 1, cuánto se parece cada sitio a los CPD que ya existen (src/modelos_pol.py, #59)."""
+    if not PROBABILIDAD_PARQUET.exists():
+        raise ModeloNoConectado("Falta data/gold/probabilidad_cpd_pol.parquet: python -m src.modelos_pol")
+    probabilidad = pd.read_parquet(PROBABILIDAD_PARQUET).set_index("codigo_ine")["probabilidad_cpd"]
+    return pd.Series(municipios["codigo_ine"].map(probabilidad).to_numpy(), index=municipios.index)
 
 
-@pendiente(CONSUMOS)
 def consumos(municipios, proyecto):
-    """DataFrame con el mismo índice que `municipios` y las columnas de COLUMNAS_CONSUMOS, para el
-    `proyecto` del usuario (inversión, años y refrigeración)."""
+    """Energía, agua y su coste en los años del proyecto (src/simulador_pol.py, #61), con el precio
+    medio previsto de la luz en esos años."""
+    from src import simulador_pol
+    precio = float(np.mean(_precios_luz(proyecto.anios)))
+    tabla = simulador_pol.consumos_municipios(municipios, proyecto.inversion_meur, _refrigeracion(proyecto),
+                                              proyecto.anios, precio_luz_eur_mwh=precio)
+    return tabla.set_index(municipios.index)[list(COLUMNAS_CONSUMOS)]
 
 
-@pendiente(SIMULADOR)
 def economia(municipios, proyecto):
-    """DataFrame con el mismo índice que `municipios` y las columnas de COLUMNAS_ECONOMIA."""
+    """VAN, TIR y años para recuperar la inversión (src/simulador_pol.py, #62), con la previsión del
+    precio de la luz año a año."""
+    from src import simulador_pol
+    tabla = simulador_pol.rentabilidad_municipios(municipios, proyecto.inversion_meur, _refrigeracion(proyecto),
+                                                  proyecto.anios, _precios_luz(proyecto.anios))
+    return tabla.set_index(municipios.index)[list(COLUMNAS_ECONOMIA)]
 
 
-@pendiente(PREVISIONES)
 def previsiones(proyecto):
-    """Series a 10 años (demanda eléctrica, precio de la luz y embalses) para la vista de previsiones."""
+    """Las series previstas (src/previsiones_pol.py, #60) hasta los años del proyecto."""
+    if not PREVISIONES_PARQUET.exists():
+        raise ModeloNoConectado("Falta data/gold/previsiones_pol.parquet: python -m src.previsiones_pol")
+    previstas = pd.read_parquet(PREVISIONES_PARQUET)
+    return previstas[previstas["anio"] < previstas["anio"].min() + proyecto.anios]       # `anios` años, no uno más
 
 
 FUNCION = {INDICE: "nota_viabilidad", CLASIFICADOR: "probabilidad_cpd", CONSUMOS: "consumos",
@@ -117,3 +191,48 @@ def municipios(proyecto):
     if conectado(SIMULADOR):
         tabla = tabla.join(economia(tabla, proyecto)[list(COLUMNAS_ECONOMIA)])
     return tabla
+
+
+# ---------------- Resultados de los modelos (pantallas Previsiones y Modelos, #64) ----------------
+# Solo se leen: cada modelo los escribe al entrenarse. Si falta un archivo, ModeloNoConectado dice qué orden lo crea.
+
+def _ruta_corta(ruta):
+    """La ruta desde la raíz del proyecto (o entera, si está fuera), para los avisos."""
+    try:
+        return ruta.relative_to(GOLD.parents[1]).as_posix()
+    except ValueError:
+        return str(ruta)
+
+
+def _leer(ruta, orden):
+    if not ruta.exists():
+        raise ModeloNoConectado(f"Falta {_ruta_corta(ruta)}: {orden}")
+    return pd.read_parquet(ruta)
+
+
+def previsiones_completas():
+    """Todas las series previstas (30 años), con su intervalo y si están extrapoladas."""
+    return _leer(PREVISIONES_PARQUET, "python -m src.previsiones_pol")
+
+
+def historia_previsiones():
+    """Lo observado de cada serie (lo que vio el modelo), para dibujarlo junto a la previsión."""
+    return _leer(HISTORIA_PREVISIONES_PARQUET, "python -m src.previsiones_pol")
+
+
+def metricas_previsiones():
+    """Error de cada candidato en cada serie: validación año a año y prueba final (el 20 % más reciente)."""
+    return _leer(METRICAS_PREVISIONES_PARQUET, "python -m src.previsiones_pol")
+
+
+def evaluacion_clasificador():
+    """El clasificador elegido, su reparto, las métricas de cada candidato y la importancia de las variables."""
+    import json
+    if not CLASIFICADOR_JSON.exists():
+        raise ModeloNoConectado("Falta data/modelos/clasificador_pol.json: python -m src.modelos_pol")
+    return json.loads(CLASIFICADOR_JSON.read_text(encoding="utf-8"))
+
+
+def municipios_con_cpd():
+    """Serie codigo_ine -> 1 si el municipio ya tiene un CPD (la etiqueta con la que aprendió el clasificador)."""
+    return _leer(PROBABILIDAD_PARQUET, "python -m src.modelos_pol").set_index("codigo_ine")["tiene_cpd"]
