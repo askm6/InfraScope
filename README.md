@@ -1,5 +1,11 @@
 # Proyecto 3 · Sistema de Predicción de Viabilidad de un CPD
 
+> [!NOTE]
+> **Rama `modelos-pol`:** los modelos de Pol (nota, previsiones, clasificador, consumos y rentabilidad) y el
+> cuadro de mandos con ellos, para compararlos con los de `main`. Empieza por
+> [docs/guia_modelos_pol.md](docs/guia_modelos_pol.md): qué hace cada modelo, por qué, sus resultados y cómo
+> compararlos; las palabras clave están en [docs/glosario_modelos.md](docs/glosario_modelos.md).
+
 Plataforma en Python que puntúa (0–100) la viabilidad de instalar un Centro de
 Procesamiento de Datos en cada municipio español y proyecta su sostenibilidad a 10 años.
 Usa datos públicos reales: AEMET, REE, Datadis, INE, MITMA, SEPE, PeeringDB, OpenStreetMap,

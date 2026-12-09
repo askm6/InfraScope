@@ -1,5 +1,7 @@
 # Nota de viabilidad de 1 a 10
 
+> Visión de conjunto de los modelos de Pol y cómo compararlos con los de Olalla: [guia_modelos_pol.md](guia_modelos_pol.md).
+
 `src/scoring.py` calcula la **nota de viabilidad** de cada uno de los 8.132 municipios: un número de 1
 a 10 que resume lo adecuado que es para un centro de datos (CPD). Es la issue #56 y es una pieza común
 del grupo: la usan el cuadro de mandos (modo Real) y la rentabilidad.

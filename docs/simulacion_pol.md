@@ -1,5 +1,7 @@
 # Simulador del CPD · versión de Pol
 
+> Visión de conjunto de los modelos de Pol y cómo compararlos con los de Olalla: [guia_modelos_pol.md](guia_modelos_pol.md).
+
 `src/simulador_pol.py` calcula **cuánta energía y agua gasta el CPD (#61)** y **si es rentable (#62)**
 en cada uno de los 8.132 municipios, con lo que elige el usuario: inversión, años y refrigeración. La
 versión del grupo irá en `src/simulador.py`, que ahora está vacío.

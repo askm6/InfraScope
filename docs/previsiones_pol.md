@@ -1,5 +1,7 @@
 # Previsiones · versión de Pol (60/20/20)
 
+> Visión de conjunto de los modelos de Pol y cómo compararlos con los de Olalla: [guia_modelos_pol.md](guia_modelos_pol.md).
+
 `src/previsiones_pol.py` es la versión de Pol de las previsiones de la issue #60. La del grupo que ya
 está en `main` es `src/previsiones.py`, de Olalla ([previsiones.md](previsiones.md)). Las dos se pueden
 comparar porque **los modelos de Olalla entran aquí como candidatos** y todos se miden con el mismo

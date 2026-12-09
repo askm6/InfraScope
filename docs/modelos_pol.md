@@ -1,5 +1,7 @@
 # Clasificador · versión de Pol
 
+> Visión de conjunto de los modelos de Pol y cómo compararlos con los de Olalla: [guia_modelos_pol.md](guia_modelos_pol.md).
+
 `src/modelos_pol.py` aprende **qué municipios se parecen a los que ya tienen un CPD** (issues #58 y #59).
 Da a cada municipio una probabilidad de 0 a 1: es un indicio de «aquí ya ha encajado un CPD antes», no
 una garantía. La versión del grupo irá en `src/modelos.py`, que ahora está vacío.
