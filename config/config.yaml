@@ -25,6 +25,21 @@ pesos_score:
   socioeconomico: 0.10
   regulatorio_ambiental: 0.05
 
+# Perfiles de prioridad de la nota de viabilidad (src/scoring.py, issue #56). Cada uno suma 1.
+# «equilibrada» son los pesos_score de arriba; estos dan más peso a una cosa.
+perfiles_prioridad:
+  energia_verde:   {energia: 0.40, agua: 0.10, clima: 0.15, telecomunicaciones: 0.10, suelo_y_riesgos: 0.05,
+                    transporte: 0.05, socioeconomico: 0.05, regulatorio_ambiental: 0.10}
+  conectividad:    {energia: 0.15, agua: 0.05, clima: 0.05, telecomunicaciones: 0.40, suelo_y_riesgos: 0.05,
+                    transporte: 0.15, socioeconomico: 0.15, regulatorio_ambiental: 0.0}
+  refrigeracion:   {energia: 0.15, agua: 0.30, clima: 0.30, telecomunicaciones: 0.10, suelo_y_riesgos: 0.05,
+                    transporte: 0.0, socioeconomico: 0.05, regulatorio_ambiental: 0.05}
+  bajo_riesgo:     {energia: 0.15, agua: 0.15, clima: 0.10, telecomunicaciones: 0.10, suelo_y_riesgos: 0.35,
+                    transporte: 0.0, socioeconomico: 0.05, regulatorio_ambiental: 0.10}
+
+# Sin ningún dato de estas dimensiones la nota no es fiable: el municipio sale con «datos insuficientes»
+dimensiones_criticas: [energia, agua, clima]
+
 # CPD de referencia para el simulador (valores por defecto)
 cpd_referencia:
   superficie_m2: 20000
