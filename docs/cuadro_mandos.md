@@ -110,7 +110,11 @@ España en el ámbar más intenso. Los colores son los mismos en modo claro y os
 
 ### Barra superior
 
-- **Mapa / Ranking**: cambia de pantalla.
+- **Mapa / Ranking / Cómo funciona**: cambia de pantalla. «Cómo funciona» (`src/cuadro_mandos/conceptos.py`)
+  explica en ocho tarjetas, sin tecnicismos, la nota de viabilidad, la regresión lineal, la correlación, la
+  significancia estadística, la regresión logística, la previsión con series temporales, el VAN y la TIR, y el
+  PUE y el WUE: qué es cada una, su fórmula, qué significa cada letra y dónde se ve en la app. Es texto fijo
+  (no lee datos) y está traducido al inglés.
 - **Tu proyecto**: abre un asistente de cuatro pasos y un resumen:
   1. Inversión: de 5 a 1.000 M€ (por defecto, 20 M€).
   2. Años de funcionamiento: de 5 a 30 (por defecto, 10).
@@ -308,6 +312,7 @@ la de `viabilidad_olalla.por_provincia` y se salta si faltan los datos.
 | `src/cuadro_mandos/mapa.py` | Capas de pydeck y encuadre del mapa (España y cada provincia). |
 | `src/cuadro_mandos/tarjetas.py` | Tarjetas sobre el mapa: España, ficha de la provincia, leyenda, modelos pendientes y aviso de que faltan los datos. |
 | `src/cuadro_mandos/ranking.py` | Pantalla de ranking con filtro y CSV. |
+| `src/cuadro_mandos/conceptos.py` | Pantalla «Cómo funciona»: los conceptos y fórmulas del proyecto. |
 | `src/cuadro_mandos/componentes.py` | Piezas de HTML reutilizables (filas, métricas, barras). |
 | `src/cuadro_mandos/estado.py` | Estado de la sesión: pantalla, provincia y municipio elegidos, clics en el mapa. |
 | `src/cuadro_mandos/pantalla.py` | Mide la ventana del navegador para que España quepa entera. |

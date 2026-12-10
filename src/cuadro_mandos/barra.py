@@ -20,7 +20,8 @@ PRIORIDAD = {
     c.Prioridad.REFRIGERACION: ":material/water_drop: Agua y clima", c.Prioridad.BAJO_RIESGO: ":material/shield: Bajo riesgo",
 }
 PRIORIDAD_CORTA = {p: texto.split(": ", 1)[1] for p, texto in PRIORIDAD.items()}
-PANTALLA = {estado.Pantalla.MAPA: ":material/public: Mapa", estado.Pantalla.RANKING: ":material/leaderboard: Ranking"}
+PANTALLA = {estado.Pantalla.MAPA: ":material/public: Mapa", estado.Pantalla.RANKING: ":material/leaderboard: Ranking",
+            estado.Pantalla.CONCEPTOS: ":material/school: Cómo funciona"}
 INVERSION, ANIOS, REFRIGERACION, PRIORIDAD_CLAVE = "inversion", "anios", "refrigeracion", "prioridad"
 DEFECTO = {INVERSION: 20, ANIOS: 10, REFRIGERACION: c.Refrigeracion.EVAPORATIVA, PRIORIDAD_CLAVE: c.Prioridad.EQUILIBRADA}
 

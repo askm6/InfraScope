@@ -274,13 +274,13 @@ h1, h2, h3 { font-family: 'Inter', sans-serif !important; color: var(--texto) !i
 .st-key-lienzo [class*="ctrl-bottom-right"] { opacity: 0.6; }
 
 /* Paneles (solo donde hace falta leer mucho). Sin «backdrop-filter»: el desenfoque daba tirones. */
-.st-key-detalle, .st-key-vista_ranking, .st-key-ir_canarias {
+.st-key-detalle, .st-key-vista_ranking, .st-key-vista_conceptos, .st-key-ir_canarias {
   position: fixed !important; z-index: 20; background: var(--panel); border: 1px solid var(--borde);
   box-shadow: var(--sombra); border-radius: 22px; contain: layout paint; }
 .st-key-barra, .st-key-top { position: fixed !important; z-index: 20; }
 @keyframes entrar { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes aparecer { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
-.st-key-barra, .st-key-top, .st-key-ir_canarias, .st-key-vista_ranking {
+.st-key-barra, .st-key-top, .st-key-ir_canarias, .st-key-vista_ranking, .st-key-vista_conceptos {
   animation: entrar 280ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .st-key-detalle { animation: aparecer 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .st-key-top { animation-delay: 60ms; } .st-key-ir_canarias { animation-delay: 120ms; }
@@ -309,12 +309,14 @@ h1, h2, h3 { font-family: 'Inter', sans-serif !important; color: var(--texto) !i
 .st-key-top > div:last-child { margin-top: auto; padding-bottom: 18px; }   /* Streamlit resta 1rem bajo el markdown */
 .st-key-detalle { top: var(--arriba); right: var(--m); width: 380px; max-height: calc(100vh - var(--arriba) - var(--m));
   overflow-y: auto; padding: 20px 22px 20px; }
-.st-key-vista_ranking { top: var(--arriba); left: var(--m); right: var(--m); bottom: var(--m);
+.st-key-vista_ranking, .st-key-vista_conceptos { top: var(--arriba); left: var(--m); right: var(--m); bottom: var(--m);
   width: auto !important; overflow-y: auto; padding: 26px 32px; }
 .st-key-ir_canarias { bottom: var(--m); right: var(--m); width: auto !important; padding: 4px; border-radius: 999px; }
 .st-key-ir_canarias button { border: none !important; background: transparent !important; border-radius: 999px !important; }
-.st-key-detalle::-webkit-scrollbar, .st-key-vista_ranking::-webkit-scrollbar { width: 8px; }
-.st-key-detalle::-webkit-scrollbar-thumb, .st-key-vista_ranking::-webkit-scrollbar-thumb { background: var(--borde-fuerte);
+.st-key-detalle::-webkit-scrollbar, .st-key-vista_ranking::-webkit-scrollbar,
+.st-key-vista_conceptos::-webkit-scrollbar { width: 8px; }
+.st-key-detalle::-webkit-scrollbar-thumb, .st-key-vista_ranking::-webkit-scrollbar-thumb,
+.st-key-vista_conceptos::-webkit-scrollbar-thumb { background: var(--borde-fuerte);
   border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
 .st-key-detalle_arriba { justify-content: space-between; }
 [data-testid="stPopoverBody"] { background: var(--panel-solido) !important; border: 1px solid var(--borde) !important;
@@ -552,7 +554,7 @@ _INTERFAZ = """
 .st-key-lienzo::before, .st-key-lienzo::after { display: none !important; }   /* las tarjetas ya tienen fondo */
 /* Tarjetas opacas: sin velo, a través de un fondo translúcido se leían los nombres del mapa */
 .st-key-top, .st-key-detalle, .st-key-isla_marca, .st-key-isla_ajustes, .st-key-volver, .st-key-leyenda_p,
-.st-key-vista_ranking { background-color: var(--panel-solido) !important; }
+.st-key-vista_ranking, .st-key-vista_conceptos { background-color: var(--panel-solido) !important; }
 
 /* Barra: dos islas */
 .st-key-isla_marca, .st-key-isla_ajustes { background: var(--panel); border: 1px solid var(--borde); border-radius: 18px;
@@ -1067,7 +1069,10 @@ _RESPONSIVE = """
   .st-key-vista_ranking { top: var(--arriba); left: var(--m); right: var(--m); bottom: var(--m); padding: 18px 14px !important;
     overflow: auto; border-radius: 18px; }
   .st-key-vista_ranking .fila-ranking { min-width: 780px; }
-  .st-key-vista_ranking .titular { font-size: 2rem; }
+  .st-key-vista_ranking .titular, .st-key-vista_conceptos .titular { font-size: 2rem; }
+  .st-key-vista_conceptos { top: var(--arriba); left: var(--m); right: var(--m); bottom: var(--m); padding: 18px 14px !important;
+    overflow: auto; border-radius: 18px; }
+  .st-key-vista_conceptos .conceptos { grid-template-columns: 1fr; }
   [data-testid="stPopoverBody"] { max-width: calc(100vw - 16px) !important; }
 }
 @media (max-width: 800px) {

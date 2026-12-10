@@ -15,6 +15,7 @@ from comprobar_runtime import comprobar
 _config.set_option("global.disableWidgetStateDuplicationWarning", True)
 
 from src.cuadro_mandos import barra
+from src.cuadro_mandos import conceptos
 from src.cuadro_mandos import contrato
 from src.cuadro_mandos import datos
 from src.cuadro_mandos import estado
@@ -107,8 +108,11 @@ def main():
         st.toast(tr("Esa provincia no tiene nota: ningún municipio tiene datos suficientes."), icon=":material/info:")
     en_mapa = vista is estado.Pantalla.MAPA
     dibujar_mapa(proyecto, tabla_provincias, estilo, en_mapa, tamano)
-    if not en_mapa:
+    if vista is estado.Pantalla.RANKING:
         ranking.dibujar(proyecto, tabla_provincias, estilo)
+        return
+    if vista is estado.Pantalla.CONCEPTOS:
+        conceptos.dibujar()
         return
     if st.session_state[estado.PROVINCIA] is None:
         tarjetas.top(tabla_provincias, proyecto, estilo)

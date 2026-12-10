@@ -124,6 +124,18 @@ def test_pulsar_una_fila_del_ranking_la_abre_en_el_mapa():
     assert at.session_state[estado.PANTALLA] is estado.Pantalla.MAPA
 
 
+def test_como_funciona_explica_las_ideas_con_su_formula():
+    from src.cuadro_mandos import conceptos
+    at = arrancar()
+    at.button_group(key=estado.PANTALLA).set_value(estado.Pantalla.CONCEPTOS).run()
+    assert not at.exception
+    contenido = texto(at)
+    assert contenido.count("class='concepto'") == len(conceptos.CONCEPTOS)
+    for nombre in ("Nota de viabilidad", "Regresión lineal", "Significancia estadística", "Regresión logística"):
+        assert nombre in contenido
+    assert not filas_ranking(at)                                     # no se mezcla con el ranking
+
+
 def test_inicio_y_volver_conservan_el_proyecto_y_el_tema():
     at = AppTest.from_file(str(ARRANQUE), default_timeout=180)
     ajustes = {

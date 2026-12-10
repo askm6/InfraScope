@@ -204,8 +204,10 @@ Las tablas, el grano de cada una y consultas de ejemplo están en
 ### 6. Cuadro de mandos
 
 Mapa de España por provincias con la nota de su mejor municipio, la ficha de cada provincia con
-sus municipios, el ranking de las 52 provincias (con descarga en CSV) y el menú «Tu proyecto» para
-elegir la inversión, los años, la refrigeración y la prioridad.
+sus municipios, el ranking de las 52 provincias (con descarga en CSV), el menú «Tu proyecto» para
+elegir la inversión, los años, la refrigeración y la prioridad, y la pantalla «Cómo funciona», que
+explica en ocho ideas (con su fórmula) la nota, la regresión lineal, la correlación, la significancia
+estadística, la regresión logística, las previsiones, el VAN y la TIR, y el PUE y el WUE.
 
 Primero se preparan sus datos desde la capa Gold (una vez, o cuando cambien los datos):
 

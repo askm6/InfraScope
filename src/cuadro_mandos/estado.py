@@ -12,6 +12,7 @@ import streamlit as st
 class Pantalla(Enum):
     MAPA = "Mapa"
     RANKING = "Ranking"
+    CONCEPTOS = "Cómo funciona"
 
 
 PROVINCIA, MUNICIPIO, VERSION_MAPA, PANTALLA, CLICS = "provincia", "municipio", "version_mapa", "pantalla", "clics"
