@@ -173,7 +173,10 @@ class Estilo(Enum):
     @classmethod
     def actual(cls):
         """El modo elegido con el botón de arriba (oscuro si aún no se ha tocado)."""
-        return st.session_state.get(CLAVE_ESTILO) or cls.OSCURO
+        guardado = st.session_state.get(CLAVE_ESTILO)
+        # Por nombre: si Streamlit recargó este módulo, el valor guardado es de la clase vieja y el selector
+        # fallaría con «The default value ... is not part of the options»
+        return cls[guardado.name] if isinstance(guardado, Enum) and guardado.name in cls.__members__ else cls.OSCURO
 
     def rgb_nota(self, nota):
         """Color de la rampa para una nota de 0 a 100 (interpolado entre sus tramos)."""
@@ -533,6 +536,20 @@ button[data-variant="segmented_control"]:hover, [data-testid="stDownloadButton"]
 .st-key-top .fila .n { font-size: 1.15rem; }
 .st-key-top .fila .nombre { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-key-top .fila .sub { display: inline; margin-left: 6px; }
+/* Podio: las 3 mejores filas (provincias y municipios) con medalla, fondo y barra de oro, plata y bronce */
+.fila.podio { --medalla: var(--oro); border-radius: 4px 12px 12px 4px; padding-top: 11px; padding-bottom: 11px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--medalla) 16%, transparent), transparent 75%);
+  box-shadow: inset 3px 0 0 var(--medalla); }
+.fila.podio2 { --medalla: #a7b0be; }
+.fila.podio3 { --medalla: #b7733e; }
+.fila.podio .n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-family: var(--sans, inherit);
+  font-size: 0.82rem; font-weight: 800; color: #1b1b1b; background: linear-gradient(145deg, color-mix(in srgb, var(--medalla) 55%, #fff), var(--medalla));
+  box-shadow: 0 3px 10px -3px var(--medalla); }
+.fila.podio .nombre { font-weight: 700; font-size: 1.02em; }
+.fila.podio .pista { height: 6px; }
+.fila.podio b { font-size: 1.08em; color: var(--medalla); }
+[class*="st-key-fila_"]:hover .fila.podio .n { color: #1b1b1b; }
+
 """
 
 

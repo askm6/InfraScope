@@ -45,12 +45,14 @@ CSS = """
 .fila-ranking.top { background: linear-gradient(90deg, color-mix(in srgb, var(--oro) 14%, transparent), transparent 70%);
   box-shadow: inset 3px 0 0 var(--oro); border-radius: 4px 10px 10px 4px; }
 [class*="st-key-fila_r_"]:hover .fila-ranking.top { background: color-mix(in srgb, var(--oro) 18%, transparent); }
+.fila-ranking.top2 { background: linear-gradient(90deg, color-mix(in srgb, #a7b0be 16%, transparent), transparent 70%); box-shadow: inset 3px 0 0 #a7b0be; }
+.fila-ranking.top3 { background: linear-gradient(90deg, color-mix(in srgb, #b7733e 16%, transparent), transparent 70%); box-shadow: inset 3px 0 0 #b7733e; }
 </style>"""
 
 
 def _fila(f, estilo):
     # Medallas para los 3 primeros y barra del color de su nota; el n.º 1, resaltado (fila y barra)
-    top = " top" if f["posicion"] == 1 else ""
+    top = f" top top{f['posicion']}" if f["posicion"] <= 3 else ""
     latitud, longitud, decimales, _ = c.coordenadas_del_sitio(f)       # polígono del modelo de Olalla
     return (f"<div class='fila-ranking{top}' style='--i:{f['posicion']}'><span class='n p{f['posicion']}'>{f['posicion']}</span>"
             f"<span><b>{escape(f['provincia'])}</b><div class='sub'>{escape(str(f['ccaa']))}</div></span>"

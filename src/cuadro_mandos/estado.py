@@ -5,6 +5,7 @@ tarjeta (volver a toda España), que es cuando hay que olvidar la selección. Lo
 comparando una «firma» de lo seleccionado con la anterior, así cada clic se procesa una sola vez.
 """
 from enum import Enum
+from importlib import import_module
 
 import streamlit as st
 
@@ -19,7 +20,21 @@ MAPAS = ("mapa",)                     # gráficos pydeck que aceptan clics
 CAPAS_PROVINCIA = ("provincias",)
 
 
+def _reponer_enums():
+    """Streamlit recarga los módulos al cambiar un archivo y cada Enum (Estilo, Fuente, Pantalla...) pasa a ser
+    una clase nueva: el valor guardado en session_state es del Enum viejo y los selectores fallan con
+    «The default value ... is not part of the options». Aquí se cambia cada valor guardado por el mismo
+    miembro (por nombre) de la clase actual."""
+    for clave, valor in list(st.session_state.items()):
+        if not isinstance(valor, Enum):
+            continue
+        actual = getattr(import_module(type(valor).__module__), type(valor).__name__, None)
+        if actual is not None and actual is not type(valor) and valor.name in actual.__members__:
+            st.session_state[clave] = actual[valor.name]
+
+
 def iniciar():
+    _reponer_enums()
     for clave, valor in ((PROVINCIA, None), (MUNICIPIO, None), (VERSION_MAPA, 0), (PANTALLA, Pantalla.MAPA),
                          (CLICS, 0)):
         st.session_state.setdefault(clave, valor)

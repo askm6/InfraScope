@@ -80,7 +80,17 @@ def _texto_descarte(motivo):
 
 # ---------------- España ----------------
 
-def _datos_provincias(poligonos, ranking, estilo, elegida):
+def _texto_provincia_sin_nota(motivos):
+    """«Sin nota» de una provincia con el porqué: cuántos de sus municipios fallan cada requisito del CPD."""
+    if not motivos:
+        return tr("Sin nota: ningún municipio cumple los requisitos del CPD")
+    total = dict(motivos).get("_total", 0)
+    desglose = ", ".join(f"{tr(nombre)}: {n}" for nombre, n in motivos if nombre != "_total")
+    return tr("Sin nota: ningún municipio cumple los requisitos del CPD ({desglose}; {total} municipios)",
+              desglose=desglose, total=total)
+
+
+def _datos_provincias(poligonos, ranking, estilo, elegida, motivos=None):
     tabla = poligonos.merge(ranking, on="codigo_provincia", how="left")
     # En España, cada provincia con el color de su clase. Con una provincia elegida, todas en gris: el
     # resto solo sitúa, y en la elegida van encima sus municipios (el gris tapa los terrenos que no son
@@ -97,14 +107,14 @@ def _datos_provincias(poligonos, ranking, estilo, elegida):
     return tabla.assign(
         color=color,
         titulo=tabla["provincia"].fillna(tabla["codigo_provincia"].map(nombres)),
-        linea1=[tr("Sin nota: ningún municipio tiene datos suficientes") if vacia else
+        linea1=[_texto_provincia_sin_nota((motivos or {}).get(codigo)) if vacia else
                 tr("Nota {nota} · {clase}", nota=_texto_nota(n), clase=tr(c.Semaforo[s].etiqueta))
-                for n, s, vacia in zip(tabla["nota"], tabla["semaforo"], sin_nota)],
+                for n, s, vacia, codigo in zip(tabla["nota"], tabla["semaforo"], sin_nota, tabla["codigo_provincia"])],
         linea2=(tr("Mejor sitio: ") + tabla["municipio_recomendado"]).fillna(""))
 
 
-def capa_provincias(poligonos, ranking, estilo, elegida):
-    datos = _datos_provincias(poligonos, ranking, estilo, elegida)
+def capa_provincias(poligonos, ranking, estilo, elegida, motivos=None):
+    datos = _datos_provincias(poligonos, ranking, estilo, elegida, motivos)
     columnas = ["codigo_provincia", "contorno", "color", "titulo", "linea1", "linea2"]
     return pdk.Layer("PolygonLayer", data=datos[columnas], id=estado.id_capa(Capa.PROVINCIAS.value),
                      get_polygon="contorno", stroked=True, line_width_min_pixels=1.5 if elegida is None else 1,

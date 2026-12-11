@@ -171,3 +171,67 @@ viabilidad_olalla:
     bajo_riesgo: {energia: 0.15, agua: 0.15, clima: 0.10, telecomunicaciones: 0.10,
                   suelo_y_riesgos: 0.35, transporte: 0.0, socioeconomico: 0.05,
                   regulatorio_ambiental: 0.10}
+
+# Mejor sitio para un CPD (src/modelos/mejor_sitio.py): nota global 0-100 por municipio como media
+# ponderada de las notas de idoneidad por factor (data/gold/notas_factores.csv, reglas sin
+# entrenar). Los pesos son los de viabilidad_olalla.pesos o de su perfil; regulatorio_ambiental
+# no tiene nota por factor y se descarta (el resto se renormaliza).
+mejor_sitio:
+  perfil_por_defecto: equilibrada
+  # Filtros duros. Sin nota en alguno de estos factores el municipio no entra en el ranking
+  # (no se rellena ni se inventa).
+  factores_obligatorios: [energia, agua]
+  # Fuera del ranking los municipios descartados por viabilidad_olalla (centro dentro de un
+  # espacio protegido de Red Natura 2000).
+  excluir_espacio_protegido: true
+  # Factores que no entran en la nota. telecomunicaciones usa n_cpd_50km y redes_max_50km (CPD que ya
+  # existen: fuga). Se pueden volver a incluir con --con telecomunicaciones.
+  factores_excluidos: [telecomunicaciones]
+  # Peso (parte de 1) de los factores nuevos, por perfil. Los 7 factores de viabilidad_olalla se reparten el
+  # resto y todo suma 1. Un perfil que no esté aquí usa «equilibrada». SON PROPUESTAS TÉCNICAS, NO DATOS (no se
+  # han ajustado mirando qué municipio sale primero):
+  #   mercado           población a 50 km y cercanía a una ciudad grande (demanda y clientes). Un CPD no tiene que
+  #                     estar en la ciudad, pero sí cerca de usuarios: peso medio-bajo, más en «conectividad».
+  #   cobertura_digital  fibra, 1 Gbps y 5G de la CNMC (sin usar los CPD que ya existen): sustituye a la antigua
+  #                     telecomunicaciones (con fuga, excluida). Es lo que más pesa en «conectividad».
+  #   nodos_internet    distancia a los puntos neutros de Internet (backbone: Madrid, Barcelona, Valencia).
+  #                     Cobertura digital + nodos reparten lo que el proyecto daba a telecomunicaciones (15 %)
+  #                     sin usar los CPD que ya existen. Solo hay 3 ciudades con punto neutro con coordenadas.
+  #   capital_humano    estudios superiores y envejecimiento: personal cualificado. Solo es apoyo (peso bajo):
+  #                     el dato de estudios existe para el 51 % de los municipios.
+  #   paro              más paro = más nota (más empleo creado). 0 en todos los perfiles: lo decide el usuario.
+  pesos_adicionales:
+    equilibrada: {mercado: 0.08, cobertura_digital: 0.07, nodos_internet: 0.07, capital_humano: 0.03, paro: 0.0}
+    energia_verde: {mercado: 0.05, cobertura_digital: 0.04, nodos_internet: 0.04, capital_humano: 0.03, paro: 0.0}
+    conectividad: {mercado: 0.12, cobertura_digital: 0.20, nodos_internet: 0.20, capital_humano: 0.05, paro: 0.0}
+    refrigeracion: {mercado: 0.05, cobertura_digital: 0.03, nodos_internet: 0.03, capital_humano: 0.02, paro: 0.0}
+    bajo_riesgo: {mercado: 0.05, cobertura_digital: 0.04, nodos_internet: 0.04, capital_humano: 0.02, paro: 0.0}
+  # Filtro duro «el CPD de referencia cabe aquí» (cpd_referencia, calculado con src/simulador.py). Un municipio sale del
+  # ranking (con su motivo) si NO cumple; si falta el dato queda marcado «sin dato» y NO se descarta. Los umbrales son
+  # SUPUESTOS del proyecto, no datos (ninguna fuente los fija); con null se desactiva esa comprobación.
+  #   energía: MW libres del nudo de REE con capacidad más cercano >= potencia TI × PUE del CPD (a plena carga), y ese
+  #            nudo a <= distancia_max_nudo_km (más lejos, la línea dedicada de alta tensión deja de ser razonable).
+  #            El MW libre es orientativo: REE no garantiza el acceso ni la conexión.
+  #   agua:    el agua anual del CPD (energía TI × WUE) no puede superar impacto_agua_max_pct % del agua que suministra
+  #            el municipio (litros por habitante y día de su comunidad × padrón: es una estimación regional).
+  # Clima de los municipios sin estación (casi todos): se corrige con la altitud del municipio (src/clima_altitud.py,
+  # gradiente térmico estándar ISA de -6,5 °C por km, SUPUESTO citado). Con false se usa el clima de la estación más
+  # cercana sin corregir.
+  clima:
+    ajuste_altitud: true
+  filtro_cpd:
+    activo: true
+    distancia_max_nudo_km: 50
+    # Refrigeraciones que se suponen sin consumo de agua en el sitio: con ellas no se aplica el criterio del agua (SUPUESTO)
+    refrigeraciones_sin_agua: [aire, inmersion]
+    impacto_agua_max_pct: 100
+  # Nota de energía: la red de REE manda y el mix regional es solo contexto. energia = (1 - p)·conexión + p·mix.
+  #   conexión (municipal): MW libres del nudo con capacidad más cercano, distancia a ese nudo y a la subestación
+  #     más cercana. Es lo que decide si un CPD grande puede enchufarse a la red.
+  #   mix (autonómico, un valor por comunidad): % renovable y autoabastecimiento. Dice si la electricidad de la
+  #     región es limpia, pero no si ESTE municipio puede conectar un CPD, y es igual para todos sus municipios.
+  # p = 0,2 es una PROPUESTA (criterio técnico, no ajustada a ningún resultado): el mix pesa 1/4 de lo que pesa
+  # la conexión. Con 0 la energía es solo la red; con 1, solo el mix.
+  energia:
+    peso_mix_regional: 0.2
+  top: 10

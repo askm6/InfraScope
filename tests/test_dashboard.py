@@ -157,7 +157,8 @@ def test_el_mapa_de_espana_escribe_el_nombre_y_la_nota_de_cada_provincia():
     mapa_json = at.get("deck_gl_json_chart")[0].proto.json
     from src.cuadro_mandos.mapa import NOMBRE_CORTO
     provincia, nota = numero_1()
-    assert f'"texto":"{NOMBRE_CORTO.get(provincia, provincia)}"' in mapa_json and f'"texto":"{nota}"' in mapa_json
+    nombre = json.dumps(NOMBRE_CORTO.get(provincia, provincia))[1:-1]       # el JSON del mapa escapa los acentos
+    assert f'"texto":"{nombre}"' in mapa_json and f'"texto":"{nota}"' in mapa_json
     assert "recuadro_canarias" in mapa_json and "mejor_insignia" in mapa_json  # Canarias en su recuadro; la n.º 1, señalada
     assert not [b for b in at.button if b.key == "ir_a_canarias"]
 

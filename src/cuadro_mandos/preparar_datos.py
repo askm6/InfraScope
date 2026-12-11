@@ -8,7 +8,7 @@ Genera en data/gold/cuadro_mandos/ (no se sube a GitHub):
   - metadatos.json: qué indicadores forman cada dimensión y cuáles son estimados.
 
 
-Uso (desde la raíz del repo): python -m src.cuadro_mandos.preparar_datos
+Uso (desde la raíz del repo): python run_pipeline.py --solo preparar_datos
 """
 import json
 import sys

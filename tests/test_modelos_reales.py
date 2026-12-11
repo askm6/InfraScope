@@ -311,22 +311,21 @@ def test_grafica_separa_lo_comprobado_de_lo_extrapolado():
 
 # ---------------- Con los datos reales ----------------
 
-def test_el_mapa_da_la_misma_provincia_que_el_modelo():
-    """Con los datos del proyecto, la provincia n.º 1 del modo Real es la de python -m src.modelos.viabilidad_olalla."""
+def test_el_mapa_recomienda_el_mejor_municipio_con_las_notas_por_factor():
+    """Con los datos del proyecto, el modo Real puntúa con los 7 modelos por factor (#115): la provincia n.º 1
+    es la del municipio con más nota y su sitio recomendado es ese municipio."""
     if c.archivos_que_faltan():
         pytest.skip("faltan los datos del cuadro de mandos: python -m src.cuadro_mandos.preparar_datos")
     try:
-        tabla_modelo = viabilidad_olalla.cargar_tabla()
+        tabla = modelos_reales.municipios(proyecto())
     except FileNotFoundError as error:
-        pytest.skip(f"faltan los datos del modelo: {error}")
-    configuracion = viabilidad_olalla.cargar_configuracion()
-    resultado = viabilidad_olalla.calcular(tabla_modelo, configuracion).municipios
-    esperado = viabilidad_olalla.por_provincia(resultado, tabla_modelo)
+        pytest.skip(f"faltan los datos: {error}")
 
-    ranking = modelos_reales.ranking_provincias(modelos_reales.municipios(proyecto()))
+    ranking = modelos_reales.ranking_provincias(tabla)
+    mejor = tabla[tabla["apto"]].sort_values("nota", ascending=False).iloc[0]
 
-    assert ranking["codigo_provincia"].iloc[0] == esperado["codigo_provincia"].iloc[0]
-    assert ranking["codigo_ine_recomendado"].iloc[0] == esperado["codigo_ine_recomendado"].iloc[0]
+    assert ranking["codigo_provincia"].iloc[0] == mejor["codigo_provincia"]
+    assert ranking["codigo_ine_recomendado"].iloc[0] == mejor["codigo_ine"]
 
 
 # ---------------- Coordenadas del sitio del modelo ----------------

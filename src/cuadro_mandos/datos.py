@@ -32,6 +32,7 @@ class Proyecto:
     refrigeracion: c.Refrigeracion
     pesos: tuple          # ((nombre de Dimension, peso), ...) para poder usarlo de clave de caché
     fuente: Fuente = Fuente.REAL     # la app usa siempre los modelos; PREVIA solo queda para los tests
+    peso_paro: float = 0.0           # parte de 1 de la nota que da el paro (más paro = más nota); 0 = no cuenta
 
     @property
     def pesos_dict(self):
@@ -60,6 +61,12 @@ def municipios(proyecto):
     tabla = modelos_reales.con_nota_del_modelo(c.cargar_municipios(), proyecto.pesos_dict)   # modelo de Olalla
     return c.estimar_costes(tabla, proyecto.inversion_meur, modelos_reales.vida_util_anios(),
                               proyecto.refrigeracion)
+
+
+@st.cache_data(show_spinner=False)
+def motivos_provincias_sin_nota(proyecto):
+    """Provincias sin ningún municipio con nota y por qué (modelos_reales.motivos_provincias_sin_nota)."""
+    return modelos_reales.motivos_provincias_sin_nota(municipios(proyecto))
 
 
 @st.cache_data(show_spinner=False)

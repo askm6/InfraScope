@@ -188,7 +188,8 @@ def fila(numero_fila, nombre, subtitulo, nota, estilo, clase_nota=None, etiqueta
                 if etiqueta_nota and color_nota else "")
     color_barra = color_nota or estilo.hex_nota(nota, primero=numero_fila == 1)
     color_valor = f" style='color:{color_nota}'" if color_nota else ""
-    return (f"<div class='fila{clase}' style='--i:{numero_fila}'><span class='n p{numero_fila}'>{numero_fila}</span>"
+    podio = f" podio podio{numero_fila}" if numero_fila <= 3 else ""      # los 3 más recomendados, destacados
+    return (f"<div class='fila{clase}{podio}' style='--i:{numero_fila}'><span class='n p{numero_fila}'>{numero_fila}</span>"
             f"<span class='nombre'>{escape(nombre)}<span class='sub'>{etiqueta}{escape(subtitulo)}</span></span>"
             f"<div class='pista'><div style='width:{nota:.0f}%;"
             f"background:{color_barra}'></div></div>"

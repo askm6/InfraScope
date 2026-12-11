@@ -153,9 +153,67 @@ def _sin_conectar(municipios, pesos):
     """Solo para los tests: así es como se ve el índice sin conectar."""
 
 
+FACTORES_CON_MODELO = ("energia", "agua", "clima", "telecomunicaciones", "suelo_y_riesgos", "transporte",
+                       "socioeconomico")       # los 7 modelos por factor (issue #115); medio ambiente no tiene
+
+
+def _notas_de_los_factores(municipios):
+    """Las notas 0-100 de los 7 modelos por factor (data/gold/notas_factores.csv), alineadas con `municipios`."""
+    from src.modelos.modelos_por_factor import RUTA_NOTAS
+    if not RUTA_NOTAS.exists():
+        raise FileNotFoundError("Faltan las notas por factor. Genera el archivo con: "
+                                "python -m src.modelos.modelos_por_factor --notas")
+    notas = pd.read_csv(RUTA_NOTAS, dtype={"codigo_ine": str}).drop_duplicates("codigo_ine")
+    notas = notas.set_index(notas["codigo_ine"].str.zfill(5))
+    codigos = municipios["codigo_ine"].astype(str).str.zfill(5)
+    return notas.reindex(codigos)[[f"nota_{f}" for f in FACTORES_CON_MODELO]].set_axis(municipios.index)
+
+
 def nota_viabilidad(municipios, pesos):
-    """El índice del modo Real: la nota del modelo de Olalla (ver nota_del_modelo)."""
-    return nota_del_modelo(municipios, pesos)
+    """El índice del modo Real: media ponderada (0-100) de las notas de los 7 modelos por factor.
+
+    Los pesos son los del usuario (los mismos que en nota_del_modelo). Para cada municipio se usan solo los
+    factores con nota y sus pesos se renormalizan entre ellos. La dimensión «medio ambiente» no tiene modelo
+    por factor y no cuenta. Del modelo de Olalla se mantienen las dimensiones, el estado y el motivo: un
+    municipio descartado o sin datos por ese modelo sigue sin nota."""
+    from src.modelos import viabilidad_olalla
+    modelo = nota_del_modelo(municipios, pesos)
+    del_modelo = pesos_del_modelo(pesos, viabilidad_olalla.cargar_configuracion())
+    peso = pd.Series({f: float(del_modelo.get(f, 0.0)) for f in FACTORES_CON_MODELO})
+    notas = _notas_de_los_factores(municipios)
+    notas.columns = list(FACTORES_CON_MODELO)
+    disponible = notas.notna() * peso
+    suma = disponible.sum(axis=1).replace(0, float("nan"))
+    media = (notas.fillna(0) * peso).sum(axis=1) / suma
+    # La ficha («Por qué saca esta nota») enseña la nota de cada factor; medio ambiente conserva la del modelo de Olalla
+    por_factor = {c.Dimension.de_clave(f).columna: notas[f] for f in FACTORES_CON_MODELO}
+    return modelo.assign(nota=media.where(modelo["nota"].notna()), **por_factor)
+
+
+# Ceuta y Melilla tienen sistema eléctrico propio: REE no publica capacidad de acceso para ellas
+PROVINCIAS_SISTEMA_AISLADO = ("51", "52")
+MOTIVO_SISTEMA_AISLADO = "Sistema eléctrico aislado: REE no publica capacidad de acceso para la red de Ceuta y Melilla"
+
+
+def motivos_provincias_sin_nota(tabla):
+    """Por qué una provincia no tiene ningún municipio con nota: {codigo_provincia: [(motivo, n_municipios), ...]}.
+    Cuenta, de sus municipios, cuántos no pasan cada requisito (red eléctrica, agua, espacio protegido, sistema
+    aislado, sin datos; uno puede fallar en varios) y añade ("_total", n) con todos los municipios de la provincia.
+    Así el mapa no dice «sin datos» donde en realidad los datos existen y el CPD no cabe."""
+    if not {"apto", "codigo_provincia", "motivo_descarte"} <= set(tabla.columns):
+        return {}                                    # sin esas columnas no hay motivos que contar
+    apto = tabla["apto"].fillna(False).astype(bool)
+    sin = tabla[~apto]
+    resultado = {}
+    for codigo in sorted(set(tabla["codigo_provincia"]) - set(tabla.loc[apto, "codigo_provincia"])):
+        motivos = sin.loc[sin["codigo_provincia"] == codigo, "motivo_descarte"].fillna("").astype(str)
+        cuentas = [("sistema eléctrico aislado", motivos.str.contains("aislado")),
+                   ("red eléctrica", motivos.str.contains("no cabe en la red")),
+                   ("agua", motivos.str.contains("consumiría")),
+                   ("espacio protegido", motivos.str.contains("protegido")),
+                   ("sin datos", motivos.str.contains("Faltan datos"))]
+        resultado[codigo] = [(nombre, int(mascara.sum())) for nombre, mascara in cuentas if mascara.any()] + [("_total", len(motivos))]
+    return resultado
 
 
 def con_nota_del_modelo(municipios, pesos):
