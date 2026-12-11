@@ -313,28 +313,41 @@ tipo predeterminado es `definitivo`. Usa `--tipo candidato` exclusivamente
 en una revisión aislada. Conserva el ZIP y sus credenciales de acceso
 fuera de Git.
 
-#### Render
+#### Preparación automática y arranque
 
-Fija `PYTHON_VERSION=3.13.7`. Durante la compilación, instala
-`requirements.txt`, recupera la versión autorizada del ZIP y pasa su
-huella al instalador. El artefacto conserva los datos para los reinicios.
-Mantén la fuente externa para reconstruir el artefacto en un redespliegue.
+Desde la raíz de un clon limpio, con Python 3.13:
 
 ```sh
-python -m streamlit run src/dashboard.py --server.address 0.0.0.0 --server.port "$PORT" --server.headless true --browser.gatherUsageStats false
+python -m pip install -r requirements-api.txt
+python -m src.servir_local
 ```
 
-Usa `/_stcore/health` para comprobar que Streamlit escucha. Para aceptar el
-despliegue, comprueba también mapa, ficha, controles y CSV en el navegador,
-mide memoria y tiempo con datos, y repite el arranque tras un reinicio.
-En Render gratuito, las escrituras realizadas durante la ejecución son
-efímeras. Comprueba las cuotas antes de activar el servicio.
+El arranque comprueba los datos instalados y los reutiliza si son
+compatibles. En un clon sin datos prioriza `runtime/infrascope-runtime.zip`
+y su fichero `infrascope-runtime.sha256`. Si no hay paquete incluido,
+el mantenedor puede versionar `runtime/fuente.json` con las claves `url`
+y `sha256` de la versión exacta. La URL debe ser HTTPS y no contener
+credenciales. Para configurar una fuente por entorno, usa conjuntamente
+`INFRASCOPE_RUNTIME_URL` e `INFRASCOPE_RUNTIME_SHA256`.
+El instalador verifica la huella y el inventario del manifiesto antes de
+instalar. Si los datos locales están incompletos o son incompatibles,
+informa del problema y conserva la copia existente. Abre
+`http://127.0.0.1:8504/`.
+
+#### Render
+
+El Blueprint [render.yaml](render.yaml) define un único servicio
+Python Free. Durante la compilación instala `requirements-api.txt` y
+ejecuta `python instalar_runtime.py`, que aplica la misma preparación.
+Si la fuente autorizada se configura por entorno, proporciona ambas
+variables del paquete en el servicio antes de compilar. El comando
+`python -m src.servir_local --render` reutiliza los datos preparados y
+`/api/live` comprueba el proceso. Usa el
+[contrato de la API](docs/api-local.md) para comprobar disponibilidad y
+resultados. Para redesplegar, conserva el paquete incluido o la fuente
+versionada disponible. Este Blueprint requiere un paquete distribuible.
 [Documentación de Render sobre el plan gratuito](https://render.com/docs/free).
 
-Si necesitas el dashboard y Swagger en la misma URL, sigue el
-[arranque integrado](docs/api-local.md). Ese arranque requiere
-`requirements-api.txt`, con la versión de Streamlit fijada para
-su integración ASGI experimental.
 
 #### Servidor del centro
 

@@ -25,7 +25,7 @@ son `null`. Un código de municipio desconocido devuelve 404. Una entrada
 inválida devuelve 422. Las respuestas incluyen el escenario y el tipo
 de paquete, incluido `candidato` cuando corresponde.
 
-Con un paquete instalado, usa Python 3.13 y un entorno local:
+Usa Python 3.13 y un entorno local. El arranque integrado aplica la [preparación automática del runtime](../README.md#preparación-automática-y-arranque):
 
 ```sh
 python -m pip install -r requirements-api.txt
@@ -61,15 +61,13 @@ El proyecto usa `server.headless = true`. El comando integrado aplica
 la misma opción. Streamlit 1.68 omite el ofrecimiento de instalar
 skills en ese modo y el navegador se abre manualmente.
 
-Para un futuro servicio web en Render, el comando de inicio previsto
-es `python -m src.servir_local --render`. Durante la compilación, instala
-`requirements-api.txt` e instala el ZIP autorizado siguiendo la sección
-«Instalar un paquete versionado» del README. El arranque escucha en `0.0.0.0`
-y requiere que `PORT` esté definido. El proxy debe conservar los
-prefijos y permitir los WebSocket de Streamlit. El health check
-puede consultar `/api/live`. Swagger carga `/api/openapi.json` y
-ejecuta las operaciones bajo `/api` con el origen del navegador.
-Las redirecciones relativas conservan el HTTPS externo.
+[render.yaml](../render.yaml) reutiliza el arranque integrado.
+Los pasos de compilación con el paquete incluido están en el
+[README](../README.md). En Render el servidor escucha en `0.0.0.0`
+y requiere `PORT`. El proxy debe permitir los WebSocket de Streamlit.
+Swagger carga `/api/openapi.json` y ejecuta las operaciones bajo
+`/api` con el origen del navegador. Las redirecciones relativas
+conservan el HTTPS externo.
 
 ## Paquete de revisión reproducible
 

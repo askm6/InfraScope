@@ -10,6 +10,7 @@ from pathlib import Path
 import streamlit as st
 import uvicorn
 
+from instalar_runtime import preparar_para_servir
 from src.api import app
 
 PUERTO_LOCAL = 8504
@@ -77,6 +78,7 @@ def main():
                 f"No se puede escuchar en {host}:{puerto} "
                 f"({proceso_en_puerto(puerto)}). {error}"
             ) from None
+        preparar_para_servir(Path(__file__).resolve().parents[1])
         servidor = uvicorn.Server(uvicorn.Config(
             crear_servidor(), host=host, port=puerto, lifespan="on", workers=1,
         ))
