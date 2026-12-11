@@ -334,6 +334,9 @@ def _menu_perfil():
                 nota = tr("Con los modelos del proyecto: {n} de {total} modelos conectados.",
                           n=conectados, total=len(modelos_reales.MODELOS))
                 ui.html(f"<p class='ajustes-nota'>{nota}</p><span class='cejilla'>{tr('Apariencia de la web')}</span>")
+                guardado = st.session_state.get(CLAVE_ESTILO)
+                if guardado is not None and type(guardado) is not Estilo:     # tras una recarga de módulos de Streamlit
+                    st.session_state[CLAVE_ESTILO] = Estilo[guardado.name]    # (la clase vieja ya no vale)
                 st.segmented_control(tr("Modo"), list(Estilo), key=CLAVE_ESTILO, default=Estilo.actual(),
                                      format_func=lambda e: f"{e.icono} {tr(e.etiqueta)}", label_visibility="collapsed",
                                      on_change=_sin_vacio, args=(CLAVE_ESTILO, Estilo.OSCURO))

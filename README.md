@@ -1,5 +1,9 @@
 # Proyecto 3 · Sistema de Predicción de Viabilidad de un CPD
 
+> **Nota sobre el alcance:** esta guía todavía cita `python -m pytest` y `pip install`,
+> incluye instrucciones de despliegue en Render y enlaza documentación antigua. El archivo
+> `src/modelos/modelo_olalla.py` permanece intacto.
+
 Plataforma en Python que puntúa (0–100) la viabilidad de instalar un Centro de
 Procesamiento de Datos en cada municipio español y proyecta su sostenibilidad a 10 años.
 Usa datos públicos reales: AEMET, REE, Datadis, INE, MITMA, SEPE, PeeringDB, OpenStreetMap,
@@ -32,7 +36,7 @@ src/
                               ver docs/movilidad_laboral.md
   warehouse.py                Data Warehouse en DuckDB con modelo en estrella
                               (data/warehouse.duckdb), ver docs/almacenamiento.md
-  dashboard.py                arranque del cuadro de mandos (streamlit run src/dashboard.py)
+  dashboard.py                la página del cuadro de mandos (se abre con `python iniciar.py`)
   cuadro_mandos/              el cuadro de mandos: mapa, tarjetas, menú del proyecto, ranking
                               y estilo; preparar_datos.py saca sus datos de la capa Gold y
                               modelos_reales.py es donde se conectan los modelos (issue #79)
@@ -102,7 +106,11 @@ principal en una tabla única por municipio (`tabla_integrada.csv`) y el último
 `convertir_parquet`, lo pasa todo a Parquet en `data/silver/` y `data/gold/` (ver
 [docs/data_lake.md](docs/data_lake.md)). Al final aparece un resumen con los scripts que han
 ido bien y los que han fallado. Al final de todo se ejecuta el simulador del CPD de
-referencia (ver el apartado 7).
+referencia (ver el apartado 7) y los pasos de los **7 modelos por factor** (objetivo «ya tiene
+CPD», notas por factor, modelo de Olalla y tablas del cuadro de mandos). Esos pasos se saltan si
+sus archivos ya están al día. Al terminar imprime el **Top 3 de sitios de España** para colocar
+un CPD, con la nota de los 7 modelos (`src/top_sitios.py`). `python run_pipeline.py` **no abre la
+web**: para eso está `python iniciar.py` (apartado del cuadro de mandos).
 
 Para comprobar que los datos generados están completos y cuadran con cifras oficiales
 (población, paro, superficie de España):
@@ -119,6 +127,11 @@ Otras opciones:
 | `python run_pipeline.py --solo agua energia` | Ejecuta solo los scripts indicados |
 | `python run_pipeline.py --descargar` | Vuelve a descargar los datos de AEMET y REE y después limpia todo |
 | `python run_pipeline.py --solo convertir_parquet` | Solo pasa a Parquet los CSV que han cambiado |
+| `python run_pipeline.py --sin-descargas` | No usa internet: solo trabaja con lo que ya hay en `data/` y omite los pasos a los que les falten datos |
+| `python run_pipeline.py --desde red_mercado` | Ejecuta ese paso y todos los siguientes (los nombres salen de `--lista`) |
+| `python run_pipeline.py --forzar` | Rehace también los pasos de los modelos que ya estaban al día |
+| `python run_pipeline.py --ranking` | Muestra el Top de sitios con los 7 modelos por factor (`--top 10` para más), sin ejecutar ningún paso |
+| `python run_pipeline.py --mejor-sitio` | Añade los pasos del modelo del mejor sitio de 9 factores (`factores_extra`, `clima_altitud`, `nudos_coordenadas`, `red_mercado`, `mejor_sitio` y su estabilidad); por defecto no se ejecutan. Con `--ranking`, imprime el ranking de ese modelo |
 
 Solo los datos de AEMET y REE tienen script de descarga. Si falta algún archivo de REE en
 `data/raw/`, el proceso lo descarga antes de limpiar. Los de AEMET nunca se descargan solos
@@ -216,8 +229,21 @@ python -m src.cuadro_mandos.preparar_datos
 Y se abre con:
 
 ```powershell
-streamlit run src/dashboard.py
+python iniciar.py
 ```
+
+`iniciar.py` comprueba primero que existen los datos que necesita la web (las notas de los 7
+modelos por factor, el modelo de Olalla, el objetivo «ya tiene CPD» y los datos del cuadro de
+mandos). Si falta alguno, lo dice y te pide ejecutar antes `python run_pipeline.py`; no se
+inventa ningún dato. Si todo está, imprime el Top 3 de sitios de España y arranca la web en el puerto 8501 (o el siguiente libre) y la abre en Chrome; si Chrome
+no está instalado, usa el navegador por defecto. Con `python iniciar.py --puerto 8600`
+eliges otro puerto, y con Ctrl+C se para.
+
+> **Qué nota usa la web.** La nota que se ve en la web, el Top 3 de `python iniciar.py` y el de
+> `python run_pipeline.py` son la media ponderada de las notas de los 7 modelos por factor
+> (issue #115, `src/modelos/modelos_por_factor.py`). El modelo del «mejor sitio» de 9 factores
+> (`src/modelos/mejor_sitio.py`, con filtros de red y agua para el CPD) sigue en el código, pero solo
+> se ejecuta con `python run_pipeline.py --mejor-sitio`.
 
 La aplicación utiliza los modelos en modo **Real**. El círculo de perfil permite cambiar el tema.
 
@@ -225,7 +251,7 @@ La aplicación utiliza los modelos en modo **Real**. El círculo de perfil permi
 
 En un clon con las dependencias de `requirements.txt`, copia el snapshot de datos
 del equipo conservando sus rutas relativas. Ejecuta `python comprobar_runtime.py`
-antes de `streamlit run src/dashboard.py`. Puedes inspeccionar otro clon con
+antes de `python iniciar.py`. Puedes inspeccionar otro clon con
 `python comprobar_runtime.py --raiz <directorio>`.
 
 El comprobador devuelve `0` si supera los controles y `1` si hay errores.

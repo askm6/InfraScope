@@ -95,3 +95,16 @@ def test_selector_cambia_el_proyecto_y_grafico_sin_cambiar_el_escenario(monkeypa
     assert prueba.session_state["refrigeracion"] is Refrigeracion.INMERSION
     prueba.radio(key=idioma.CLAVE_IDIOMA).set_value("es").run()
     assert any("Tu proyecto" in elemento.value for elemento in prueba.markdown)
+
+
+def test_leyenda_separa_protegidos_de_los_que_no_cumplen_el_cpd(monkeypatch):
+    tabla = pd.DataFrame({"apto": [True, False, False, False], "nota": [60, 0, 0, 0],
+                          "motivo_descarte": [None, "El centro del municipio está dentro de un espacio protegido (Red Natura 2000)",
+                                              "el CPD no cabe en la red: x", "Sistema eléctrico aislado: x"]})
+    salida = []
+    monkeypatch.setattr(idioma, "actual", lambda: "es")
+    monkeypatch.setattr(tarjetas.st, "container", lambda **_: nullcontext())
+    monkeypatch.setattr(tarjetas.ui, "html", salida.append)
+    tarjetas.leyenda_provincia(tabla, Estilo.CLARO)
+    assert "<span>Protegido</span><b>1</b>" in salida[0]
+    assert "<span>No cumple el CPD</span><b>2</b>" in salida[0]

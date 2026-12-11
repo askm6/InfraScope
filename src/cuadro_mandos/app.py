@@ -2,7 +2,7 @@
 al pulsar una, la cámara vuela hasta ella, se ven sus municipios con el color de su
 clase y sus mejores sitios numerados, y aparece su tarjeta. Los parámetros están en el menú «Tu proyecto» de la barra superior.
 
-Arranque (desde la raíz del repo): streamlit run src/dashboard.py
+Arranque (desde la raíz del repo): python iniciar.py
 """
 import logging
 
@@ -34,7 +34,7 @@ def _capas(proyecto, tabla_provincias, estilo, elegida, tamano):
         vista = mapa.vista_espana(poligonos, *tamano)
         escala = mapa.escala_rotulos(vista.zoom)
         capas = [mapa.capa_sombra(estilo), *mapa.capas_recuadro_canarias(poligonos, estilo),
-                 mapa.capa_provincias(poligonos, tabla_provincias, estilo, None), *mapa.capas_geografia(estilo),
+                 mapa.capa_provincias(poligonos, tabla_provincias, estilo, None, datos.motivos_provincias_sin_nota(proyecto)), *mapa.capas_geografia(estilo),
                  *mapa.capas_brillo_mejor(poligonos, tabla_provincias, estilo),
                  *mapa.capas_nombres(tabla_provincias, puntos, estilo, escala),
                  *mapa.capas_mejor(poligonos, tabla_provincias, puntos, estilo, escala)]
@@ -46,7 +46,7 @@ def _capas(proyecto, tabla_provincias, estilo, elegida, tamano):
     contornos = datos.contornos_de(elegida)
     cerca = mapa.provincias_alrededor(poligonos, contornos)
     puntos = datos.puntos_etiqueta(recuadro=False)
-    capas = [mapa.capa_provincias(cerca, tabla_provincias, estilo, elegida),
+    capas = [mapa.capa_provincias(cerca, tabla_provincias, estilo, elegida, datos.motivos_provincias_sin_nota(proyecto)),
              mapa.capa_vecinas(tabla_provincias, puntos[puntos["codigo_provincia"].isin(cerca["codigo_provincia"])],
                                elegida, estilo),
              *mapa.capas_provincia(municipios, contornos, poligonos[poligonos["codigo_provincia"] == elegida], fila,
@@ -104,7 +104,7 @@ def main():
         # Provincia sin ningún municipio con nota (p. ej. Ceuta o Melilla con el modelo de Olalla): no hay
         # ficha que enseñar, así que se vuelve a España y se dice por qué
         estado.volver_a_espana()
-        st.toast(tr("Esa provincia no tiene nota: ningún municipio tiene datos suficientes."), icon=":material/info:")
+        st.toast(tr("Esa provincia no tiene nota: ningún municipio cumple los requisitos del CPD."), icon=":material/info:")
     en_mapa = vista is estado.Pantalla.MAPA
     dibujar_mapa(proyecto, tabla_provincias, estilo, en_mapa, tamano)
     if not en_mapa:

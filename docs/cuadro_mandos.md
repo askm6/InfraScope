@@ -100,6 +100,11 @@ orden que lleguen.
 
 ### Colores
 
+La leyenda «Municipios» de la vista de provincia cuenta los municipios por tramo de nota (muy recomendable, con reservas y
+poco recomendable) y separa los que no tienen nota: **Protegido** (centro dentro de Red Natura 2000, o sin motivo) y, solo si hay
+alguno, **No cumple el CPD** (cualquier otro motivo de descarte); ambos se pintan rayados y cada entrada tiene una ayuda con su
+significado. Añade los 3 mejores sitios y los pueblos. Las cuentas suman todos los municipios de la provincia.
+
 Los tramos son los de la issue #37: **de 67 a 100** muy recomendable, **de 44 a 67** con reservas y
 **menos de 44** poco recomendable. En lugar de verde, naranja y rojo se usa ámbar, turquesa y lila,
 con un degradado dentro de cada tramo (cuanto mejor la nota, más fuerte el color) y el n.º 1 de
@@ -186,7 +191,7 @@ embalses dice «Sin datos de embalses para este municipio» y no se inventa ning
   reproyectados a EPSG:25830). Salida: `data/processed/cuencas_municipios.csv` (`codigo_ine`, `cod_demarcacion`,
   `demarcacion`, `cuenca`, `porcentaje_solape`). Para generar esta tabla o ejecutar sus pruebas,
   instala GeoPandas con `python -m pip install geopandas` en el entorno de preparación
-  y ejecuta `python -m src.cuencas_municipios`. El dashboard puede leer el CSV ya generado
+  y ejecuta `src/cuencas_municipios.py` (todavía no es un paso de `python run_pipeline.py`). El dashboard puede leer el CSV ya generado
   con las dependencias de `requirements.txt`.
 - **Fuente**: © Ministerio para la Transición Ecológica y el Reto Demográfico, licencia CC BY 4.0. La descarga
   (https://gis.miteco.gob.es/descargas/app/DescargaFichero?f=demarcaciones_a_terrestres.zip) pide pasar un
@@ -243,7 +248,7 @@ llegan con el simulador económico (#62).
 
   | Modelo | Issue | Función | ¿Hace falta para el mapa? | Estado |
   |---|---|---|---|---|
-  | Índice de viabilidad | #56 | `nota_viabilidad` | Sí | **Conectado**: modelo de Olalla (`src/modelos/viabilidad_olalla.py`) |
+  | Índice de viabilidad | #56 | `nota_viabilidad` | Sí | **Conectado**: media de los 7 modelos por factor (`modelos_reales.nota_viabilidad`, notas de `data/gold/notas_factores.csv`); los descartes, los motivos y el suelo industrial siguen saliendo de `src/modelos/viabilidad_olalla.py` |
   | Energía, agua e impacto del CPD | #61 | `consumos` | Sí | **Conectado**: `calcular_balance` de `src/simulador.py` |
   | Clasificador con los CPD existentes | #59 | `probabilidad_cpd` | No | **Conectado**: `parecido_cpd` de `src/modelos/viabilidad_olalla.py` (regresión logística de #87) |
   | Simulador económico | #62 | `economia` | No | **Enchufado**: cuenta como conectado cuando la sección `finanzas` de `config.yaml` no tiene ningún `null` |
@@ -260,10 +265,31 @@ docstring. Cuando estén los dos necesarios, el mapa, las fichas y el ranking sa
 reales sin tocar nada más. El test
 `test_al_conectar_los_modelos_el_modo_real_da_las_mismas_tablas` comprueba ese contrato.
 
+### Nota del modo Real: los 7 modelos por factor
+
+En el modo Real (el que usa la app) la nota de 0 a 100 sale de `modelos_reales.nota_viabilidad`: es la **media ponderada de las
+notas de los 7 modelos por factor** (issue #115: energía, agua, clima, telecomunicaciones, suelo y riesgos, transporte y
+socioeconómico), que se leen de `data/gold/notas_factores.csv` (columnas `nota_<factor>`, generadas por
+`python run_pipeline.py --solo modelos_por_factor`; ver `docs/modelos.md`). Los pesos son los del usuario (los mismos de
+`nota_del_modelo`). Para cada municipio solo cuentan los factores que tienen nota y sus pesos se renormalizan entre ellos. La dimensión
+**medio ambiente** no tiene modelo por factor y no entra en la media: la ficha conserva la del modelo de Olalla. Del modelo de
+Olalla (`src/modelos/viabilidad_olalla.py`) se mantienen el estado, el motivo y el suelo industrial: un municipio descartado
+(espacio protegido) o sin datos por ese modelo sigue sin nota. El ranking de provincias y el punto recomendado siguen la regla de
+abajo (mejor nota con suelo industrial), con esta nota.
+
+Necesita `data/gold/notas_factores.csv`; si falta, `python iniciar.py` lo dice y remite a `python run_pipeline.py`. El Top 3 de
+sitios de España con esta misma nota lo imprimen `python run_pipeline.py` (al terminar), `python iniciar.py` (antes de abrir la
+web) y `python run_pipeline.py --ranking` (`src/top_sitios.py`, que reutiliza `modelos_reales.municipios` y `ranking_provincias`).
+
+El modelo del mejor sitio de 9 factores (`src/modelos/mejor_sitio.py`, con mercado, cobertura digital, paro y el filtro «cabe el CPD
+de referencia») es **opcional** (`python run_pipeline.py --mejor-sitio`) y **no alimenta la web**: ni su nota ni el deslizador del paro
+ni sus descartes por red o agua salen en el cuadro de mandos. Está descrito en `docs/modelos.md`. Lo que sigue
+(descripción de `con_nota_del_modelo`) es la vista previa y los descartes.
+
 ### La nota del mapa: el modelo de Olalla
 
 Las **dos vistas** (Vista previa y Real) ponen la nota y el ranking con el modelo de Olalla,
-igual que `python -m src.modelos.viabilidad_olalla`. Antes, la vista previa usaba una nota
+igual que `python run_pipeline.py --solo viabilidad_olalla`. Antes, la vista previa usaba una nota
 provisional del prototipo (percentiles, huecos con un 5, pesos de `pesos_score` y el mejor
 municipio apto de cada provincia), que daba otro ranking (Burgos el primero). Esa nota ya no
 se usa en la app: `contrato.calcular_nota` solo queda para los tests de desempates.
@@ -292,8 +318,8 @@ Cómo se usa el modelo (`modelos_reales.con_nota_del_modelo` y `modelos_reales.r
 Las dos vistas necesitan los datos del modelo (`data/gold/tabla_integrada.parquet` y las tablas de
 `data/silver/` que lee `viabilidad_olalla.cargar_tabla`). La primera vez tarda unos segundos.
 
-Tests: `tests/test_modelos_reales.py`. El último compara la provincia n.º 1 del modo Real con
-la de `viabilidad_olalla.por_provincia` y se salta si faltan los datos.
+Tests: `tests/test_modelos_reales.py`. El último comprueba que la provincia n.º 1 del modo Real es la del municipio con
+más nota con las notas por factor, y se salta si faltan los datos. `tests/test_run_pipeline.py` cubre el Top 3.
 
 ## Organización del código
 

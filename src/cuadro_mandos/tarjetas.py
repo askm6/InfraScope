@@ -139,7 +139,7 @@ def faltan_datos(archivos):
                 "<div class='titular'>Faltan los datos <em>del mapa</em></div>"
                 "<p class='resumen'>Prepáralos una vez desde la carpeta del proyecto (tarda unos segundos) y recarga "
                 "la página:</p>"
-                "<div class='coordenadas'><code>python -m src.cuadro_mandos.preparar_datos</code></div>"
+                "<div class='coordenadas'><code>python run_pipeline.py</code></div>"
                 f"<p class='aviso'>No se encuentran: {escape(', '.join(archivos))}.</p></div>")
 
 
@@ -162,6 +162,8 @@ def detalle(proyecto, ranking, estilo):
         avisos = [fila["motivo_descarte"]] if not fila["apto"] else []
         for aviso in avisos + c.dimensiones_sin_datos(fila) + c.datos_estimados(fila):
             ui.html(ui.nota_aviso(aviso_localizado(aviso)))
+        cobertura = c.cobertura_datos_pct(fila, modelos_reales.pesos_de_la_nota(proyecto.pesos_dict))
+        ui.html(ui.nota_aviso(tr("Cobertura de datos: {pct} % del peso de la nota tiene dato", pct=ui.numero(cobertura, 0))))
         ui.html(ui.plegable(tr("Por qué saca esta nota"),
                             ui.barras_dimensiones(fila, modelos_reales.pesos_de_la_nota(proyecto.pesos_dict), estilo)))
         _tu_cpd(fila, proyecto)
@@ -364,13 +366,15 @@ def _tu_cpd(fila, proyecto):
         ui.html(ui.plegable(tr("Demanda de luz en {region}", region=escape(fila["ccaa"])),
                 ui.grafica_anual(demanda["anio"].tolist(), demanda["gwh"].tolist(), demanda["comprobado"].tolist(), "GWh")
                 + f"<div class='aviso'>{cuota_cpd} {hasta}</div>"))
-    ui.html(ui.plegable(tr("Embalses de su cuenca"), _embalses_cuenca(f["embalses"]), abierto=False))
+    ui.html(ui.plegable(tr("Embalses de su cuenca"), _embalses_cuenca(f["embalses"], fila.get("codigo_provincia")), abierto=False))
 
 
-def _embalses_cuenca(embalses):
+def _embalses_cuenca(embalses, codigo_provincia=None):
     """Contenido de «Embalses de su cuenca»: barra de llenado de la cuenca (con una marca en lo habitual de esa
     semana), tres cifras y la diferencia con lo habitual. Sin datos (sin cuenca o cuenca sin embalses), lo dice."""
     if embalses is None:
+        if str(codigo_provincia) in c.PROVINCIAS_SIN_EMBALSES:      # islas y ciudades autónomas: no están en el boletín
+            return f"<div class='aviso'>{tr('Sin embalses en el boletín hidrológico: las islas y las ciudades autónomas no pertenecen a ninguna de sus cuencas')}</div>"
         return f"<div class='aviso'>{tr('Sin datos de embalses para este municipio')}</div>"
     fecha = pd.to_datetime(embalses["fecha"]).strftime("%d/%m/%Y") if embalses["fecha"] else tr("desconocida")
     llenado, habitual = embalses["llenado_pct"], embalses["habitual_pct"]
@@ -440,7 +444,13 @@ def aviso_localizado(aviso):
     return tr("{dimension}: {detalle}", dimension=tr(nombre), detalle=tr(detalle)) if separador else tr(aviso)
 
 
-NOMBRES_CLASE = ("Muy recomendable", "Con reservas", "Poco recomendable", "Protegido")
+NOMBRES_CLASE = ("Muy recomendable", "Con reservas", "Poco recomendable", "Protegido", "No cumple el CPD")
+AYUDA_CLASE = {"Protegido": "El centro del municipio está dentro de un espacio protegido (Red Natura 2000)",
+               "No cumple el CPD": "El CPD de referencia no cabe: sin nudo de red con capacidad cerca, falta de agua o sistema eléctrico aislado"}
+
+
+def _ayuda(nombre):
+    return f" title='{escape(tr(AYUDA_CLASE[nombre]))}'" if nombre in AYUDA_CLASE else ""
 
 
 def leyenda_provincia(municipios, estilo):
@@ -449,11 +459,16 @@ def leyenda_provincia(municipios, estilo):
     cuenta = [(aptos["nota"] >= UMBRAL_MUY).sum(),
               ((aptos["nota"] >= UMBRAL_RESERVAS) & (aptos["nota"] < UMBRAL_MUY)).sum(),
               (aptos["nota"] < UMBRAL_RESERVAS).sum(),
-              (~municipios["apto"]).sum()]
-    muestras = [estilo.degradado_tramo(desde, hasta) for desde, hasta in TRAMOS_CLASE] + [estilo.rayado_css()]
-    piezas = "".join(f"<li class='leyenda-entrada'><i aria-hidden='true' style='background:{muestra}'></i>"
+              ]
+    # Los municipios sin nota: Red Natura (o sin motivo) frente a los que el filtro del CPD descarta (red, agua, sistema aislado)
+    sin_nota = municipios[~municipios["apto"]]
+    motivo = sin_nota["motivo_descarte"] if "motivo_descarte" in sin_nota else pd.Series("", index=sin_nota.index)
+    protegido = motivo.isna() | (motivo.fillna("") == "") | motivo.fillna("").str.contains("protegido")
+    cuenta += [protegido.sum(), (~protegido).sum()]
+    muestras = [estilo.degradado_tramo(desde, hasta) for desde, hasta in TRAMOS_CLASE] + [estilo.rayado_css()] * 2
+    piezas = "".join(f"<li class='leyenda-entrada'{_ayuda(nombre)}><i aria-hidden='true' style='background:{muestra}'></i>"
                      f"<span>{tr(nombre)}</span><b>{ui.numero(n, 0)}</b></li>"
-                     for muestra, nombre, n in zip(muestras, NOMBRES_CLASE, cuenta))
+                     for muestra, nombre, n in zip(muestras, NOMBRES_CLASE, cuenta) if n or nombre != "No cumple el CPD")
     with st.container(key="leyenda_p"):
         ui.html("<section class='leyenda-municipios' aria-labelledby='titulo-leyenda-municipios'>"
                 f"<div id='titulo-leyenda-municipios' class='cejilla'>{tr('Municipios')}</div>"

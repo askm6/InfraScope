@@ -245,12 +245,23 @@ def desglose(fila, pesos):
     return pd.DataFrame(filas).sort_values("aporte", ascending=False).reset_index(drop=True)
 
 
+PROVINCIAS_SIN_EMBALSES = ("07", "35", "38", "51", "52")      # Baleares, Canarias, Ceuta y Melilla: sin cuenca en el boletín
+
+
+def cobertura_datos_pct(fila, pesos):
+    """% del peso de la nota que tiene dato en este municipio (100 = todas las dimensiones con nota). Las que no
+    tienen dato no cuentan y su peso se reparte entre las demás (modo Real)."""
+    pesos = normalizar_pesos(pesos)
+    con_dato = sum(p for d, p in pesos.items() if not pd.isna(fila.get(d.columna)))
+    return 100 * con_dato / sum(pesos.values())
+
+
 def dimensiones_sin_datos(fila):
     """Avisos de las dimensiones en las que un municipio no tiene ningún indicador (por ejemplo, Ceuta y
     Melilla no tienen datos de energía): preparar_datos.py les pone un 5, que no es ni bueno ni malo. En modo
     Real (nota del modelo de Olalla) esa dimensión no cuenta y su peso se reparte entre las demás."""
     avisos = []
-    if fila.get("fuente_nota") == "viabilidad_olalla":       # modo Real: el modelo de Olalla no usa ese 5
+    if fila.get("fuente_nota") in ("viabilidad_olalla", "mejor_sitio"):       # modo Real: el modelo de Olalla no usa ese 5
         for d in Dimension:
             if pd.isna(fila.get(d.columna)):
                 avisos.append(f"{d.etiqueta}: no hay datos de este municipio, así que no cuenta en la nota "

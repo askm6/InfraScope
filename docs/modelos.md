@@ -14,8 +14,7 @@ Desde la raíz del proyecto, con el entorno activado y los Parquet de `data/silv
 `data/gold/` generados (`python run_pipeline.py`):
 
 ```powershell
-python -m src.validacion_modelos                 # crea data/processed/objetivo_cpd.csv y muestra el diagnóstico
-python -m pytest tests/test_validacion_modelos.py
+python run_pipeline.py --solo validacion_modelos                 # crea data/processed/objetivo_cpd.csv y muestra el diagnóstico
 ```
 
 El primer comando lee los límites municipales del IGN (`data/raw/municipios/lineas_limite_gml.zip`),
@@ -191,7 +190,7 @@ Cualquier modelo del equipo tiene que superar a estas dos (`lineas_base()`):
 
 ## Condiciones antes de entrenar (issue #59)
 
-1. Ejecutar `python -m src.validacion_modelos` y revisar los CPD que no se asignan por
+1. Ejecutar `python run_pipeline.py --solo validacion_modelos` y revisar los CPD que no se asignan por
    polígono.
 2. Comprobar que la división no da errores de clases con los datos reales (P09).
 3. Que el equipo revise y acepte el objetivo y sus limitaciones.
@@ -205,9 +204,13 @@ Código: `src/modelos/modelo_olalla.py`. Tests: `tests/test_modelo_olalla.py`.
 Evidencias: `docs/evidencias/P10_olalla.md`.
 
 ```powershell
-python -m src.modelos.modelo_olalla              # elección de C, resultados frente a las líneas base e importancia de variables
-python -m pytest tests/test_modelo_olalla.py
+python run_pipeline.py --modelo-olalla              # elección de C, resultados frente a las líneas base e importancia de variables
+python run_pipeline.py --solo factores_extra                   # (modelo del mejor sitio, opcional) autopistas, puertos, cobertura digital (CNMC) y capital humano (INE) por municipio (desde data/raw/)
+python run_pipeline.py --solo red_mercado              # (modelo del mejor sitio, opcional) notas de energía municipal, transporte, mercado, paro, cobertura digital y capital humano (data/gold/notas_red_mercado.csv)
+python run_pipeline.py --ranking --mejor-sitio              # (opción --peso-paro 40: el paro pesa un 40 %) mejor sitio para un CPD: nota 0-100 por idoneidad (reglas, sin telecomunicaciones) + columna de la logística aparte
 ```
+
+**Mejor sitio para un CPD, modelo de 9 factores** (opcional: `python run_pipeline.py --mejor-sitio`; **no lo usa la web**, que usa los 7 modelos por factor, ver «Modelos por factor (issue #115)» más abajo) (`src/modelos/mejor_sitio.py`): la nota global 0-100 es la media ponderada de la idoneidad por factor (reglas sin entrenar, `data/gold/notas_factores.csv`), con los pesos de `config.yaml` (`--perfil`) y filtros duros (sección `mejor_sitio`). Telecomunicaciones queda fuera de la nota por defecto por fuga (usa los CPD cercanos; `--con telecomunicaciones` la incluye). La **energía** y el **transporte** de `notas_factores.csv` se sustituyen: la energía es ahora municipal (`(1 - p)·red + p·mix regional`, con `p = mejor_sitio.energia.peso_mix_regional` = 0,2: la red de REE decide si un CPD grande puede conectarse y el mix autonómico, igual para toda la comunidad, solo es contexto; esto también evita contar dos veces la red) y el transporte suma a los aeropuertos la distancia a autopistas y a puertos de interés general. Entran además, con su propio CSV (`python run_pipeline.py --solo factores_extra` y `python run_pipeline.py --solo red_mercado` → `data/gold/notas_red_mercado.csv`, todo sin fuga, sin usar los CPD que ya existen) y entra la dimensión de medio ambiente (Red Natura 2000) de `viabilidad_olalla`: **mercado** (población a 50 km y cercanía a una ciudad grande, fórmula de `modelos_pol.py`), **cobertura digital** (fibra, 1 Gbps y 5G de la CNMC, junio 2025) y **nodos de Internet** (distancia al punto neutro más cercano con coordenadas: Madrid, Barcelona y Valencia), que juntos sustituyen a la antigua telecomunicaciones (excluida por fuga), **capital humano** (estudios superiores del INE, solo 4.144 municipios, y % de mayores de 65) y **paro** (`tasa_paro_aprox`: paro registrado medio anual entre la población TOTAL del padrón, así que es una tasa **aproximada**, no la de la EPA; más paro = más nota, porque el CPD crearía más empleo). **Filtro «cabe el CPD de referencia»** (`mejor_sitio.filtro_cpd` en `config.yaml`; se apaga con `--sin-filtro-cpd` y se cambia la potencia con `--potencia-mw`): con el CPD de `cpd_referencia` (30 MW TI × PUE 1,35 = 40,5 MW a la red; 220.752 m³ de agua al año con refrigeración evaporativa, calculados con `src/simulador.py`) un municipio solo entra si (a) el **nudo de REE más cercano cuyos MW libres llegan a esos 40,5 MW** está a 50 km o menos (en línea recta; solo cuentan los nudos con coordenadas conocidas, 162 de los 290 con esa capacidad) y (b) el agua del CPD no supera el 100 % del agua que suministra el municipio (litros por habitante y día de su comunidad × padrón: es una estimación regional). Con `--refrigeracion aire` o `inmersion` (suposición: no consumen agua en el sitio) el criterio del agua no se aplica; `--wue-l-kwh` cambia el consumo de agua. `--sensibilidad` imprime cuántos municipios pasan con 25/50/100 km y 50/100/200 % de agua, y `--estabilidad` cuánto cambia el Top al variar los pesos (1.000 sorteos de Dirichlet; solo mide la sensibilidad a los pesos, no el error de los datos). Los umbrales de 50 km y 100 % son supuestos del proyecto, no datos; el MW libre es orientativo (REE no garantiza el acceso). Si falta el dato, el municipio no se descarta: queda marcado «sin dato» (columna `viabilidad_cpd`); el motivo de quien no cumple sale en `motivo`. Los pesos por perfil están en `config.yaml` (`mejor_sitio.pesos_adicionales`; son propuestas técnicas, no datos); el del paro es 0 por defecto y con 0 la nota y el ranking son idénticos. `--peso-paro 40` (en %) le da un 40 % de la nota, el resto se renormaliza para sumar 1 y la nota sigue en 0-100. y los pesos del resto se renormalizan: la nota sigue siendo de 0 a 100. La logística aparece aparte (`parecido_logistica`, fuera de pliegue) y no entra en la nota. La idoneidad por reglas no se puede validar contra los CPD existentes (AUC-PR 0,008: mide otra cosa); el modelo de ML se evalúa con AUC-PR. Salida: `data/gold/mejor_sitio.csv`.
 
 Usa el objetivo, los predictores, la división (semilla 42) y las métricas comunes de arriba,
 sin cambiar nada: se evalúa con `evaluar_modelo(crear_modelo(), datos)`.
@@ -354,6 +357,32 @@ Coeficientes medios de los 5 pliegues (detalle en P10_olalla):
 - Para mejorar habría que añadir predictores que no dependan solo del tamaño (conectividad,
   suelo industrial, capacidad de la red eléctrica, riesgos) a la tabla integrada.
 
+## Modelos por factor (issue #115)
+
+Código: `src/modelos/modelos_por_factor.py` y un módulo por factor en `src/modelos/factores/`. Es el flujo principal que usa la web.
+
+Hay **7 factores**: energía, agua, clima, telecomunicaciones, suelo y riesgos, transporte y socioeconómico. Cada uno tiene su modelo
+(una regresión logística por factor) que usa **solo las variables de ese factor** para predecir si un municipio ya tiene CPD
+(`tiene_cpd`), para ver cuánto «sabe» cada factor por sí solo. Se usa el mismo método de validación que en el resto del documento:
+partición 80 % entrenamiento / 20 % prueba agrupada por provincia y estratificada por `tiene_cpd` (semilla común), el 20 % de
+prueba se usa una sola vez, métrica principal AUC-PR (hay pocos positivos) y margen de error por remuestreo (bootstrap).
+
+```powershell
+python run_pipeline.py --solo modelos_por_factor      # modelos por factor y notas (data/gold/notas_factores.csv)
+python -m src.modelos.modelos_por_factor              # solo la comparación de los 7 modelos (CSV de resultados)
+```
+
+`data/gold/notas_factores.csv` tiene una fila por municipio con dos tipos de columnas:
+
+- `nota_<factor>` (0-100): la **nota de idoneidad** del factor, calculada con reglas sin entrenar (más o menos es mejor según el
+  indicador, por ejemplo menos riesgo = más nota). **Es la que lee la web.**
+- `parecido_<factor>` (0-100): cuánto se parece el municipio a los que ya tienen CPD según el modelo de aprendizaje automático
+  de ese factor. Es información aparte y no entra en la nota.
+
+La nota que se ve en la web es la media ponderada de las `nota_<factor>` con los pesos del usuario (ver `docs/cuadro_mandos.md`,
+«Nota del modo Real: los 7 modelos por factor»). Para saber cuál es el mejor sitio de España con esta nota:
+`python run_pipeline.py --ranking` o `python -m src.top_sitios --top 10`.
+
 ## Viabilidad por provincia del modelo de Olalla (issues #56 y #87)
 
 Código: `src/modelos/viabilidad_olalla.py` · configuración: sección `viabilidad_olalla` de
@@ -370,9 +399,7 @@ un CPD?»**, con criterios explícitos y pesos que se pueden discutir y cambiar.
 - qué datos son **reales, estimados o faltan** en cada caso.
 
 ```powershell
-python -m src.modelos.viabilidad_olalla                       # perfil equilibrado
-python -m src.modelos.viabilidad_olalla --perfil bajo_riesgo   # otros pesos (ver config.yaml)
-python -m pytest tests/test_viabilidad_olalla.py
+python run_pipeline.py --solo viabilidad_olalla                       # perfil equilibrado
 ```
 
 Salidas (en `data/gold/`, se regeneran cada vez): `viabilidad_olalla_municipios.parquet` (una
@@ -476,7 +503,7 @@ incompletos, y así se refleja.
 | Carreteras | no hay red viaria | la accesibilidad solo mide aeropuertos | distancia a autovías (Red de Carreteras del Estado / OSM) |
 | Fibra óptica | cobertura solo de 29 municipios grandes (~100 %) | no se usa: estimarla exageraría la fibra rural | cobertura de banda ancha por municipio (Ministerio para la Transformación Digital) |
 | Inundación y sismo | datos reales de 29 municipios | valor del municipio más cercano, marcado *estimado* | zonas inundables (SNCZI) e IGN para todos los municipios |
-| Clima | datos reales de 29 municipios | valor del municipio más cercano, marcado *estimado* | series de AEMET de más estaciones |
+| Clima | datos reales de 23 municipios con estación y series completas | valor de la estación más cercana **corregido por la altitud** del municipio (ver abajo), marcado *estimado* | series de AEMET de más estaciones (hace falta clave de AEMET) |
 | Ceuta y Melilla | sin datos de red eléctrica de REE | *datos insuficientes*, gris | datos de sus sistemas eléctricos aislados |
 
 En 45 de las 50 provincias con nota, el municipio recomendado tiene clima y riesgo estimados.
@@ -579,3 +606,112 @@ La presencia registrada no mide la viabilidad de construir otro CPD.
 Su F1 de prueba mejora frente a la logística al corte acordado, pero
 su AP de validación es menor. El modelo del dashboard sigue siendo el
 publicado por Olalla.
+
+## Modelo del mejor sitio de 9 factores (opcional)
+
+> **Opcional y no usado por la web.** Las secciones siguientes describen el modelo del mejor sitio de 9 factores
+> (`src/modelos/mejor_sitio.py`), que se ejecuta con `python run_pipeline.py --mejor-sitio` y se consulta con
+> `python run_pipeline.py --ranking --mejor-sitio`. Añade mercado, cobertura digital, capital humano, paro y el filtro «cabe el CPD de referencia»,
+> y corrige el clima por la altitud. **Ni su nota, ni el filtro, ni el deslizador del paro salen en la web**, que usa la media de los 7 modelos por
+> factor (sección «Modelos por factor (issue #115)»). Cuando una sección dice «la web», se refiere a la versión que usaría ese modelo si se conectara.
+
+### Clima corregido por altitud (`src/clima_altitud.py`)
+
+Antes, un municipio sin estación heredaba el clima de la estación más cercana sin mirar la altitud: Teruel (915 m)
+tomaba el de València (a nivel del mar, a 115 km) y salía con una nota de clima de 28 sobre 100. Ahora (`mejor_sitio.clima.ajuste_altitud`
+en `config.yaml`, activo por defecto):
+
+- **Altitud de cada municipio** (cobertura 8.132 de 8.132): 6.157 de Wikidata (propiedad P2044, altitud del núcleo; `data/raw/municipios/wikidata_altitud_municipios.csv`)
+  y 1.975 del modelo digital del terreno Copernicus GLO-90 en sus coordenadas, vía la API pública de Open-Meteo (sin clave;
+  `openmeteo_altitud_dem_municipios.csv`). Son dos definiciones algo distintas de «altitud del municipio»; la columna
+  `origen_altitud` de `python run_pipeline.py --solo clima_altitud` dice cuál se usó en cada uno.
+- **Temperatura media**: `tm = tm_estación − 6,5 °C/km × (altitud_municipio − altitud_estación)`. El gradiente de −6,5 °C/km es el de la atmósfera
+  estándar (OACI, ISO 2533) y es un **supuesto**: el real cambia con la estación del año, la zona y las inversiones térmicas.
+- **Días de calor (≥ 30 °C)**: por cada mes del año se ajusta una curva creciente (regresión isotónica) entre la temperatura máxima media del mes
+  y los días con máxima ≥ 30 °C de las 29 estaciones (`aemet_mensual.csv`); al valor de la estación se le suma lo que cambia esa curva con la misma
+  diferencia de temperatura. No baja de 0. Es una aproximación: sin los datos diarios no se conoce la distribución exacta.
+- Los municipios con estación propia mantienen el valor medido. La nota de clima se calcula igual que antes (recorte por percentiles, menos
+  temperatura = más nota), pero con los datos corregidos.
+- **Limitaciones**: la altitud del núcleo no es la del terreno de la parcela (un CPD irá en un polígono industrial); el gradiente es único para toda España; la
+  humedad, la radiación y la distancia al mar no se corrigen; en municipios de alta montaña la corrección grande (hasta ~11 °C) es menos fiable;
+  el clima sigue siendo una estimación (solo hay series de 23 estaciones). Para mejorarlo harían falta más estaciones de AEMET (descarga con clave API).
+
+### Mejoras de calidad y lo que no se pudo (filtro, estabilidad, clima)
+
+Hecho, con dato real: el filtro de energía usa el nudo más cercano que **llega a la potencia del CPD** (antes, el más cercano con cualquier capacidad, que
+podía tener 16 MW y dejar fuera sitios con otro nudo de 200 MW a 40 km); el filtro de agua depende de la refrigeración; el análisis de sensibilidad del filtro y
+la estabilidad del Top frente a los pesos (`mejor_sitio_estabilidad.csv`); el clima se corrige por altitud (sección anterior).
+
+Sin dato fiable, **no hecho** (y por qué):
+- **Sumar varios nudos cercanos**: los nudos de una misma zona de REE comparten límite (`Din1_Zona`), así que sumarlos inventaría capacidad.
+- **121 de los 290 nudos con ≥ 40,5 MW libres siguen sin coordenadas** (el CSV de OpenStreetMap no tiene las subestaciones de 66 y 132 kV y le faltan nombres; con
+  `python run_pipeline.py --solo nudos_coordenadas` se amplía con las de Overpass y se completaron 7 de esos 128, todos por nombre y tensión exactos; los emparejamientos
+  aproximados se descartan porque pueden estar a kilómetros). Se ignoran en el filtro, que puede ser más estricto de lo real donde el nudo más cercano sea uno de ellos
+  (sobre todo Baleares, Canarias, Galicia y Castilla y León). **No explica lo de Aragón**: de los 54 nudos de REE de esa comunidad solo 2 tienen capacidad de demanda publicada.
+- **Generación renovable local**: REE publica la renovable por comunidad autónoma, no por municipio; ya entra como «mix regional» (20 % de la nota de energía).
+- **Agua**: no hay suministro municipal real, solo litros por habitante y día por comunidad; el criterio del 100 % descarta casi todos los pueblos pequeños y es
+  discutible (un CPD podría usar otra fuente). Por eso los umbrales son configurables y se publica la sensibilidad.
+- **Más variables de clima** (humedad, viento, máxima): habría que descargar series de reanálisis para 8.132 municipios con una API con límite de peticiones; no
+  se ha hecho. Los días de calor corregidos por altitud no bajan de 0 (la curva observada en las 29 estaciones se corta ahí).
+- **Riesgos de inundación y sísmico**: en el repo solo hay datos de 29 municipios; el resto se estima con el más cercano. Haría falta el anejo de la NCSE-02 y el SNCZI del MITECO.
+- **Web**: no usa este modelo (la web usa los 7 modelos por factor). Sus resultados, incluida la estabilidad, solo se consultan por comando (`python run_pipeline.py --ranking --mejor-sitio`, con `--estabilidad`).
+
+### Avisos de «sin datos» y «datos insuficientes»
+
+Con los datos reales (equilibrada, filtro del CPD activo), el estado «datos insuficientes» **solo aparecía en 2 de 8.132 municipios: Ceuta y Melilla** (y en las
+2 provincias del mismo nombre, que el mapa rotulaba «ningún municipio tiene datos suficientes»). No hay más: los 12 factores con peso tienen nota en todos los demás.
+Lo que se hizo, sin inventar ningún valor:
+
+- **Ceuta y Melilla**: tienen sistema eléctrico propio y REE no publica capacidad de acceso para ellas, así que no es un dato que falte por error. Quedan fuera del ranking
+  como `descartado` con el motivo «Sistema eléctrico aislado: REE no publica capacidad de acceso para la red de Ceuta y Melilla». No se les inventa una nota de energía.
+- **Provincias sin ningún municipio con nota** (con el filtro: Cuenca, Girona y Teruel, además de Ceuta y Melilla): el mapa ya no dice «sin datos» donde los datos existen y el CPD
+  no cabe; ahora cuenta cuántos de sus municipios fallan cada requisito (red eléctrica, agua, espacio protegido). Con `--sin-filtro-cpd`/filtro apagado salen con nota.
+- **Embalses**: los 157 municipios sin cuenca (Baleares, Canarias, Ceuta y Melilla, más 3 enclaves peninsulares) siguen sin ella: el boletín hidrológico no tiene cuencas para las
+  islas y asignarles una peninsular por vecindad sería falso. El texto lo explica; ninguno de los 3 enclaves entra en el ranking.
+- **Cobertura**: la ficha muestra «% del peso de la nota que tiene dato». La regla de cobertura mínima ya existente no cambia: sin nota de energía o de agua no hay nota
+  (filtro duro); un factor sin nota que no es crítico se reparte entre los demás. Hoy todos los municipios con nota tienen el 100 %.
+
+### Contraste con una referencia externa (no verificada)
+
+Olalla aportó un resumen de Google con las «mejores zonas» para un CPD en España: **Aragón (Zaragoza y Huesca)**, **Madrid** (corredor del Henares y sur),
+**Barcelona** y **Soria / Meseta Norte**. No es una fuente verificada: se usa solo como contraste, no como dato ni para ajustar pesos.
+
+| Zona de la referencia | Puesto de la provincia (con filtro / sin filtro) | Qué dicen los datos |
+|---|---|---|
+| Barcelona | 2 / 2 | Coincide: sale arriba por mercado, conectividad y transporte; energía solo 52 (nudo de 109 MW a 48 km). |
+| Madrid | 8 (Parla) / 4 (Madrid) | Coincide en lo que dice la referencia: **red saturada** (los nudos más cercanos tienen 0 MW y el primero con ≥ 40,5 MW, Torrijos 220, 84 MW, está a 50-95 km); conectividad y mercado 100. Con filtro solo pasa Parla. |
+| Soria | 24 / 27 (Almazán; Soria capital, puesto 295 con filtro) | Coincide en clima frío (96) y suelo (94); flojea mercado (17) y transporte (41), «menos fibra» como dice la referencia. |
+| Aragón (Zaragoza, Huesca) | Zaragoza 35 / 26, Huesca 44 / 44 | **Discrepa.** Zaragoza: mercado 82, cobertura 99, suelo 91, pero energía 39 y clima 36; el nudo con ≥ 40,5 MW más cercano (Trévago 220, Soria) está a 106 km. Huesca: el más cercano (Pont de Suert) a 99 km. |
+
+Por qué discrepa en Aragón (con datos reales y sin tocar nada): REE publica para nuevos accesos de demanda en la red de transporte **0 MW en 35 de sus 54 nudos de Aragón**
+y no conoce la capacidad de 17; solo 2 tienen algo (Valdeconejos 16 MW y Moralets 87 MW, este último casado por error con Cataluña). No es un problema de coordenadas.
+La referencia habla de otras cosas que **este modelo no mide**: suelo barato, generación renovable local, acceso al Ebro y proyectos que ya tienen la capacidad reservada o
+una conexión dedicada (AWS, Microsoft). La energía del modelo es la **capacidad libre de REE en la fecha de la ficha** más el mix regional (20 %), no la generación local.
+Tampoco se usa el precio del suelo (no hay dato) ni la capacidad en red de distribución (`disp_rdd_*`, cuya definición «con valor de referencia» no está clara).
+La conclusión honesta es que el modelo es **coherente con la referencia en Madrid, Barcelona y Soria** y **no recoge lo que hace atractivo a Aragón**; añadirlo
+requeriría datos de generación y de suelo por municipio. Ni A Coruña ni Teruel aparecen en la referencia.
+
+### Datos del enunciado: qué se añadió y qué no se pudo
+
+Todo sale de `data/raw/` (no se inventa ni se rellena nada; los huecos quedan vacíos y la nota de ese factor se promedia con lo que hay). Comando: `python run_pipeline.py --solo factores_extra` y después `python run_pipeline.py --solo red_mercado`.
+
+| Variable | Fuente | Cobertura (de 8.132 municipios) | Unidades |
+|---|---|---|---|
+| Distancia a autopista/autovía | OpenStreetMap, enlaces y salidas (`osm_enlaces_autopistas_autovias_espana.csv`, 12.868 puntos) | 8.132 | km en línea recta al enlace más cercano |
+| Distancia a puerto | Wikidata (`wikidata_puertos_espana.csv`, solo puertos «de posible interés general», 47) | 8.132 | km en línea recta |
+| Fibra (FTTH), 1 Gbps y 5G | CNMC, cobertura de banda ancha, junio 2025 (`Cobertura_Banda_Ancha_Esp_2021-2025.xlsx`, hoja Municipio_%hogar) | 8.132 | % de hogares |
+| Estudios superiores | INE, nivel de estudios 2024 | 4.144 (51 %) | % de población de 15 años o más |
+| % de mayores de 65 | INE, indicadores demográficos | 8.132 | % |
+| Estado de los embalses de la cuenca y sequía histórica (llenado actual y mínimo anual medio 2016-2025) | Confederaciones Hidrográficas (`cuencas_semanal`, `cuencas_picos_llenado`) | 7.972 (98 %; 157 municipios sin cuenca) | % de llenado |
+| Nudo y subestación de REE | REE (capacidad de acceso) y OpenStreetMap | 8.130 y 8.132 | MW y km |
+| Paro | SEPE entre población del padrón | 8.131 | % aproximado |
+
+No se pudo añadir, y por qué:
+- **Humedad, viento y temperatura máxima histórica**: solo hay estaciones AEMET de 29 municipios en el repositorio, y descargar más exige una clave de la API de AEMET; no se han inventado ni extendido a los demás.
+- **Puntos neutros de Internet (PeeringDB)**: solo 18 puntos y están donde ya hay CPD (usarlos reintroduce la fuga). Tampoco hay fuente verificable de distancia a nodos principales de red.
+- **PIB**: solo hay PIB provincial (el municipal no existe en el INE); no se mezcla con datos municipales.
+- **Renta**: existe (8.068 municipios) pero no se usa: no está claro si más renta es mejor (más demanda y solvencia) o peor (más coste de personal); se deja fuera hasta decidirlo.
+- **Consumo eléctrico municipal** (Datadis): solo hay 29 municipios. **Atracción empresarial** (CODEM): solo ~30 municipios. **Riesgo sísmico y de inundación**: los datos reales son de 29 municipios; el resto se estima por el vecino más cercano (así estaba ya, marcado como estimado).
+- **Densidad de población**: se puede calcular (población/superficie) pero no se usa en la nota: no está claro si más densidad es mejor (demanda) o peor (suelo y ruido).
+- **Precio y disponibilidad del suelo, calidad del agua, ubicación de cables submarinos**: no hay datos municipales fiables en el repositorio.
+- Los **pesos** de `pesos_adicionales` son una propuesta técnica, no un dato ni un resultado de ajuste.

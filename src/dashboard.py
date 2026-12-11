@@ -1,8 +1,8 @@
 """Cuadro de mandos de InfraScope: dónde construir un centro de datos en España.
 
 Arranque (desde la raíz del repo):
-    python -m src.cuadro_mandos.preparar_datos      # una vez: prepara los datos desde la capa Gold
-    streamlit run src/dashboard.py
+    python run_pipeline.py     # una vez: genera los datos
+    python iniciar.py          # abre la web
 
 El código está en src/cuadro_mandos/ (mapa, tarjetas, menú del proyecto, ranking y estilo).
 """
@@ -13,4 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # raíz del repo:
 
 from src.cuadro_mandos import app  # noqa: E402
 
-app.main()
+try:
+    app.main()
+except FileNotFoundError as error:      # falta un dato generado (fuera de Git): se dice cuál y cómo crearlo
+    import streamlit as st
+    st.error(f"Falta un archivo de datos y la web no puede arrancar.\n\n{error}\n\n"
+             "Ejecuta `python run_pipeline.py` para generar los datos que faltan y vuelve a abrir la web con `python iniciar.py`.")
