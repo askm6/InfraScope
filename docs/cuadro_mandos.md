@@ -377,3 +377,18 @@ que funcionará el CPD: ese horizonte es la vida útil de `config/config.yaml` (
 razonables (`barra._plazos_posibles`): no menos que el payback más corto del simulador entre las refrigeraciones,
 redondeado hacia arriba (`modelos_reales.plazo_minimo_anios`; con la config actual, unos 8 años), ni más que la
 vida útil. El payback casi no depende de la inversión, porque ingresos y costes crecen con la potencia.
+
+## Componentes del CPD y cálculo económico
+
+En la ficha de cada municipio, el apartado **«Componentes del CPD»** muestra siempre la recomendación de
+cantidades (servidores, RAM, almacenamiento y racks) para la potencia elegida, con su precio y coste. En
+la barra «Tu proyecto», en el paso del plazo de recuperación, el control **«Precio de los componentes en el
+cálculo»** elige si ese coste entra en la inversión del VAN, la TIR, la recuperación y el plazo mínimo que
+avisa en rojo:
+
+- **Sin incluir** (por defecto): se calculan con la inversión elegida, como siempre.
+- **Incluyendo**: la inversión es la mayor entre la elegida y el coste de los componentes con precio
+  (no se suman: los equipos ya estaban dentro de la inversión).
+
+El apartado marca con ✓ la opción activa y compara el VAN, la TIR y la recuperación de las dos. Detalle y
+fuentes de los precios: `docs/simulacion.md`, sección «Desglose de componentes del CPD».

@@ -313,14 +313,19 @@ def test_el_menu_va_por_pasos_y_se_puede_restablecer():
     assert at.session_state["anios"] == 10 and at.select_slider(key="inversion").value == 20
 
 
-def test_el_plazo_de_recuperacion_solo_ofrece_plazos_razonables():
+def test_el_plazo_de_recuperacion_sale_en_rojo_y_no_deja_seguir_si_es_menor_que_el_real(monkeypatch):
     from src.cuadro_mandos import barra, modelos_reales
     at = arrancar()
     assert "¿En cuántos años quieres recuperar la inversión?" in texto(at)
     plazos = barra._plazos_posibles()
-    minimo = modelos_reales.plazo_minimo_anios() or 0
-    assert plazos and all(minimo <= a <= modelos_reales.vida_util_anios() for a in plazos)
-    assert barra.DEFECTO[barra.ANIOS] in plazos
+    assert plazos and all(a <= modelos_reales.vida_util_anios() for a in plazos)
+    monkeypatch.setattr(modelos_reales, "plazo_recuperacion_anios", lambda inversion, refrigeracion, con_componentes=False: 20.0)   # recuperación real: 20 años
+    at = arrancar()
+    at.button(key="menu_siguiente").click().run()                 # paso 2: el plazo
+    at.select_slider(key="anios").set_value(10).run()
+    assert len(at.error) == 1 and at.button(key="menu_siguiente").disabled
+    at.select_slider(key="anios").set_value(20).run()
+    assert len(at.error) == 0 and not at.button(key="menu_siguiente").disabled
 
 
 def test_el_menu_ensena_en_vivo_el_mejor_sitio_con_lo_elegido():
@@ -464,3 +469,14 @@ def test_las_coordenadas_dicen_que_punto_son():
     at = arrancar()
     filas_pulsables(at)[1].click().run()
     assert "Polígono industrial" in texto(at) or "Punto de referencia del municipio" in texto(at)
+
+
+def test_el_selector_de_componentes_cambia_el_proyecto_sin_ocultar_el_desglose():
+    from src.cuadro_mandos import barra
+    at = arrancar()
+    assert at.session_state[barra.COMPONENTES] is False                 # por defecto, como siempre
+    at.session_state[barra.COMPONENTES] = True
+    at.run()
+    assert not at.exception and at.session_state[barra.COMPONENTES] is True
+    at.button(key="restablecer").click().run()
+    assert at.session_state[barra.COMPONENTES] is False

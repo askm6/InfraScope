@@ -660,10 +660,13 @@ class ResultadoFinanciero:
 
 
 def evaluar_inversion(cpd: CPD, balance: Balance, finanzas: HipotesisFinancieras,
-                      tolerancia_pct=5) -> ResultadoFinanciero:
+                      tolerancia_pct=5, componentes=None, potencia_referencia_mw=None) -> ResultadoFinanciero:
     """Costes, flujos de caja, VAN, TIR, ROI y payback de un CPD con su balance físico.
 
     `balance` sale de calcular_balance() (issue #61): de ahí se toman la energía de la red y el agua.
+    `componentes` (opcional, HipotesisComponentes de src/componentes_cpd.py): si los equipos con precio
+    cuestan más que la inversión declarada, la inversión se sube a ese coste (inversión = máximo de las dos).
+    Sin `componentes` el comportamiento es el de siempre.
     """
     if not isinstance(cpd, CPD):
         raise TypeError("cpd debe ser un CPD (src/cpd.py).")
@@ -675,6 +678,15 @@ def evaluar_inversion(cpd: CPD, balance: Balance, finanzas: HipotesisFinancieras
         raise ValueError(f"El horizonte ({finanzas.horizonte_anios} años) supera la vida útil del CPD "
                          f"({cpd.vida_util_anios} años).")
     avisos = list(balance.avisos)
+    if componentes is not None:
+        try:
+            from src.componentes_cpd import con_inversion_efectiva
+        except ImportError:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+            from src.componentes_cpd import con_inversion_efectiva
+        cpd, aviso_componentes = con_inversion_efectiva(cpd, componentes, potencia_referencia_mw)
+        if aviso_componentes:
+            avisos.append(aviso_componentes)
 
     tabla = costes_ingresos_anuales(cpd, balance, finanzas)
     flujos = (-cpd.inversion_inicial_eur, *tabla["flujo_neto_eur"].tolist())
@@ -777,6 +789,27 @@ def mostrar_finanzas(cpd, balance, hipotesis):
     for aviso in resultado.avisos:
         if aviso not in balance.avisos:
             print("  Aviso:", aviso)
+    mostrar_con_componentes(cpd, balance, finanzas, hipotesis, resultado)
+
+
+def mostrar_con_componentes(cpd, balance, finanzas, hipotesis, sin):
+    """Compara con el resultado `sin` el VAN, la TIR y el payback incluyendo el precio de los componentes
+    (sección componentes_cpd de config.yaml): la inversión pasa a ser el mayor entre la declarada y su coste."""
+    try:
+        from src.componentes_cpd import cargar_componentes
+        con = evaluar_inversion(cpd, balance, finanzas, hipotesis.tolerancia_consumo_pct,
+                                componentes=cargar_componentes(RUTA_CONFIG))
+    except (ValueError, ImportError) as error:
+        print("  Con componentes: no disponible:", error)
+        return
+    inversion = con.hipotesis["inversion_inicial_eur"] / EUR_POR_MEUR
+    tir_texto = f"{con.tir:.2%}" if con.tir is not None else "no definida"
+    payback_texto = f"{con.payback_anios:.1f} años" if con.payback_anios is not None else "no se recupera"
+    print("  Incluyendo el precio de los componentes en la inversión:")
+    print(f"    Inversión:  {inversion:>10,.2f} M€ (sin componentes: {sin.hipotesis['inversion_inicial_eur'] / EUR_POR_MEUR:,.2f} M€)")
+    print(f"    VAN:        {con.van_eur / EUR_POR_MEUR:>10,.2f} M€ (sin componentes: {sin.van_eur / EUR_POR_MEUR:,.2f} M€)")
+    print(f"    TIR:        {tir_texto:>10}")
+    print(f"    Payback:    {payback_texto:>10}")
 
 
 def main():

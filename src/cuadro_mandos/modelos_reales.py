@@ -327,6 +327,50 @@ def cpd_del_proyecto(proyecto):
                    inversion_inicial_eur=proyecto.inversion_meur * 1_000_000)
 
 
+def cpd_para_finanzas(proyecto):
+    """cpd_del_proyecto listo para el cálculo económico (VAN, TIR y recuperación).
+
+    Sin `proyecto.con_componentes` (lo normal) la inversión es la elegida. Con él, es el mayor entre la inversión
+    elegida y el coste de los componentes con precio (src/componentes_cpd.py): los equipos ya estaban dentro de la
+    inversión, así que no se suman, y si cuestan más que ella la inversión se queda corta y sube a ese coste. Es una
+    salida de dinero del año 0: no se añade nada a los flujos anuales, así que no se cuenta dos veces."""
+    cpd = cpd_del_proyecto(proyecto)
+    if not getattr(proyecto, "con_componentes", False):
+        return cpd
+    from src.componentes_cpd import cargar_componentes, con_inversion_efectiva
+    from src.cpd_config import cargar_cpd
+    referencia = cargar_cpd(c.CONFIG)
+    cpd, _ = con_inversion_efectiva(cpd, cargar_componentes(c.CONFIG), referencia.potencia_ti_mw)
+    return cpd
+
+
+def comparar_componentes(fila, proyecto):
+    """VAN, TIR y recuperación de un municipio sin y con el precio de los componentes en la inversión.
+
+    Devuelve {False: {...}, True: {...}} con inversion_meur, van_meur, tir_pct y anios_recuperacion de cada caso
+    (NaN si el simulador no lo da). Usa el precio de la luz y del agua del municipio, como economia(). Lanza
+    ModeloNoConectado si faltan hipótesis financieras."""
+    from dataclasses import replace as cambiar
+    municipio = pd.DataFrame([{"precio_medio_eur_mwh": fila.get("precio_medio_eur_mwh"),
+                               "coste_unitario_eur_m3": fila.get("coste_unitario_eur_m3")}], dtype=float)
+    resultado = {}
+    for con in (False, True):
+        caso = cambiar(proyecto, con_componentes=con)
+        datos_caso = economia(municipio, caso).iloc[0].to_dict()
+        datos_caso["inversion_meur"] = cpd_para_finanzas(caso).inversion_inicial_eur / 1e6
+        resultado[con] = datos_caso
+    return resultado
+
+
+def desglose_componentes(proyecto):
+    """Desglose de componentes (src/componentes_cpd.py) del CPD del usuario: servidores, RAM, almacenamiento y
+    racks de la referencia escalados a su potencia. Es un reparto de la inversión, no un coste añadido."""
+    from src.componentes_cpd import cargar_componentes, desglosar
+    from src.cpd_config import cargar_cpd
+    referencia = cargar_cpd(c.CONFIG)
+    return desglosar(cpd_del_proyecto(proyecto), cargar_componentes(c.CONFIG), referencia.potencia_ti_mw)
+
+
 def vida_util_anios():
     """Años que dura el CPD (config.yaml, sección cpd). Es el horizonte de los cálculos: el plazo que elige el
     usuario en la barra no los acorta, solo es el objetivo con el que se compara la recuperación."""
@@ -334,23 +378,45 @@ def vida_util_anios():
     return cargar_cpd(c.CONFIG).vida_util_anios
 
 
+HORIZONTE_PLAZOS_ANIOS = 50          # hasta cuántos años se busca la recuperación (el mayor plazo que ofrece la barra)
+
+
+def _payback_anios(inversion_meur, refrigeracion, finanzas, con_componentes=False):
+    """Años exactos (con decimales) en los que se recupera una inversión con esa refrigeración, buscados hasta
+    HORIZONTE_PLAZOS_ANIOS; None si no se recupera."""
+    from src.simulador import calcular_balance, cargar_hipotesis, costes_ingresos_anuales, payback
+    # cpd_para_finanzas solo lee estos tres datos (datos.Proyecto no se puede importar aquí: importa este módulo)
+    cpd = cpd_para_finanzas(SimpleNamespace(inversion_meur=inversion_meur, potencia_mw=inversion_meur / c.MEUR_POR_MW,
+                                            refrigeracion=refrigeracion, con_componentes=con_componentes))
+    balance = calcular_balance(cpd, cargar_hipotesis(c.CONFIG))
+    tabla = costes_ingresos_anuales(cpd, balance, replace(finanzas, horizonte_anios=max(cpd.vida_util_anios,
+                                                                                      HORIZONTE_PLAZOS_ANIOS)))
+    anios, _ = payback((-cpd.inversion_inicial_eur, *tabla["flujo_neto_eur"]))
+    return anios
+
+
+def plazo_recuperacion_anios(inversion_meur, refrigeracion, con_componentes=False):
+    """Años exactos (p. ej. 31,1) que tarda en recuperarse esa inversión con esa refrigeración, con los precios de
+    config.yaml (y los de los componentes si `con_componentes`). None si el simulador económico no está conectado
+    o no hay recuperación."""
+    finanzas = _finanzas()
+    if finanzas.faltan():
+        return None
+    return _payback_anios(inversion_meur, refrigeracion, finanzas, con_componentes)
+
+
 def plazo_minimo_anios(inversion_meur=20.0):
     """Años enteros más cortos en los que se puede recuperar la inversión según el simulador: el payback más
-    bajo entre las refrigeraciones, con los precios de config.yaml (redondeado hacia arriba). Un plazo menor
-    no es realista. Casi no depende de la inversión, porque los ingresos y los costes crecen con la potencia.
-    None si el simulador económico no está conectado (faltan hipótesis) o no hay recuperación posible."""
-    from src.simulador import calcular_balance, cargar_hipotesis, costes_ingresos_anuales, payback
+    bajo entre las refrigeraciones, con los precios de config.yaml (redondeado hacia arriba). Se busca hasta
+    HORIZONTE_PLAZOS_ANIOS años (aunque pase de la vida útil). Casi no depende de la inversión, porque los ingresos
+    y los costes crecen con la potencia. None si el simulador económico no está conectado (faltan hipótesis) o no
+    hay recuperación posible."""
     finanzas = _finanzas()
     if finanzas.faltan():
         return None
     mejor = None
     for refrigeracion in c.Refrigeracion:
-        # cpd_del_proyecto solo lee estos tres datos (datos.Proyecto no se puede importar aquí: importa este módulo)
-        cpd = cpd_del_proyecto(SimpleNamespace(inversion_meur=inversion_meur, potencia_mw=inversion_meur / c.MEUR_POR_MW,
-                                               refrigeracion=refrigeracion))
-        balance = calcular_balance(cpd, cargar_hipotesis(c.CONFIG))
-        tabla = costes_ingresos_anuales(cpd, balance, replace(finanzas, horizonte_anios=cpd.vida_util_anios))
-        anios, _ = payback((-cpd.inversion_inicial_eur, *tabla["flujo_neto_eur"]))
+        anios = _payback_anios(inversion_meur, refrigeracion, finanzas)
         if anios is not None and (mejor is None or anios < mejor):
             mejor = anios
     return None if mejor is None else math.ceil(mejor)
@@ -366,9 +432,9 @@ def consumos(municipios, proyecto):
     """DataFrame con el mismo índice que `municipios` y las columnas de COLUMNAS_CONSUMOS, para el
     `proyecto` del usuario (inversión y refrigeración). La energía y el agua salen del simulador
     (calcular_balance); el coste usa la energía comprada a la red × el precio medio de la luz y el agua ×
-    el coste del agua de cada municipio, durante la vida útil del CPD (vida_util_anios)."""
+    el coste del agua de cada municipio, durante el plazo que elige el usuario (proyecto.anios)."""
     balance = balance_del_proyecto(proyecto)
-    anios = vida_util_anios()
+    anios = proyecto.anios
     coste_energia = balance.energia_red_mwh * municipios["precio_medio_eur_mwh"] * anios / 1e6
     coste_agua = balance.agua_m3_anio * municipios["coste_unitario_eur_m3"] * anios / 1e6
     return pd.DataFrame({
@@ -541,7 +607,7 @@ def ficha(fila, extra, balance, proyecto, factor=None):
         "mw_necesarios": necesarios, "nudo": dato(extra, "nudo_con_capacidad_cercano"),
         "nudo_km": dato(extra, "nudo_con_capacidad_km"), "mw_libres": libres,
         "cabe_en_la_red": None if libres is None else libres >= necesarios,
-        "coste_anual_meur": None if coste is None else coste / vida_util_anios(),
+        "coste_anual_meur": None if coste is None else coste / proyecto.anios,
         "energia_cpd_mwh": balance.energia_red_mwh, "agua_cpd_m3": balance.agua_m3_anio,
         "agua_cpd_m3_dia": balance.agua_m3_anio / DIAS_ANIO,
         # Habitantes del municipio que gastan en un año la misma agua que el CPD (suministro por habitante)
@@ -683,13 +749,15 @@ def faltan_finanzas():
     return _finanzas().faltan()
 
 
-def _indicadores(flujos, tasa):
+def _indicadores(flujos, tasa, anios_vida=None):
     """(VAN en M€, TIR en %, años de recuperación) con las fórmulas de src/simulador.py. La TIR y los años son
-    NaN cuando el simulador no los da."""
+    NaN cuando el simulador no los da. Con `anios_vida`, el VAN y la TIR cuentan solo esos años (la vida útil)
+    y la recuperación se busca en todos los flujos: así sale en años exactos aunque pase de la vida útil."""
     from src.simulador import payback, tir, van
-    valor_tir, _ = tir(flujos)
+    corto = flujos if anios_vida is None else flujos[:anios_vida + 1]
+    valor_tir, _ = tir(corto)
     anios, _ = payback(flujos)
-    return (van(flujos, tasa) / 1e6, float("nan") if valor_tir is None else valor_tir * 100,
+    return (van(corto, tasa) / 1e6, float("nan") if valor_tir is None else valor_tir * 100,
             float("nan") if anios is None else anios)
 
 
@@ -698,9 +766,8 @@ def economia(municipios, proyecto):
     años para recuperar la inversión del CPD del usuario en cada municipio (simulador económico, issue #62).
 
     Mismas fórmulas que simulador.evaluar_inversion, con estos cambios para el cuadro de mandos:
-    - El horizonte es la vida útil del CPD (no finanzas.horizonte_anios): el CPD sigue funcionando después del
-      plazo que elige el usuario. Ese plazo (proyecto.anios) solo es el objetivo de recuperación: se compara con
-      los años de recuperación en las tarjetas, no cambia ningún cálculo.
+    - El VAN y la TIR cuentan los años del plazo que elige el usuario (proyecto.anios), no finanzas.horizonte_anios.
+      Los años de recuperación se buscan hasta HORIZONTE_PLAZOS_ANIOS, para dar la cifra exacta aunque pase del plazo.
     - La luz y el agua se pagan al precio de cada municipio (precio_medio_eur_mwh y coste_unitario_eur_m3, los
       mismos que usa consumos()). Si un municipio no tiene precio, se usa el de config.yaml.
     Los ingresos, el personal y el mantenimiento son iguales en todos los municipios (costes_ingresos_anuales).
@@ -709,9 +776,14 @@ def economia(municipios, proyecto):
     finanzas = _finanzas()
     if finanzas.faltan():
         raise ModeloNoConectado("Faltan hipótesis financieras en config.yaml: " + ", ".join(finanzas.faltan()))
-    cpd = cpd_del_proyecto(proyecto)
+    cpd = cpd_para_finanzas(proyecto)
     resultado = pd.DataFrame(float("nan"), index=municipios.index, columns=list(COLUMNAS_ECONOMIA))
-    anios = cpd.vida_util_anios
+    vida = proyecto.anios           # el plazo que elige el usuario: el VAN y la TIR cuentan esos años
+    # La recuperación se busca hasta HORIZONTE_PLAZOS_ANIOS años (aunque pase de la vida útil) para dar los años
+    # exactos; el VAN y la TIR solo cuentan el plazo elegido. Con una lista de precios de otra longitud, solo la vida.
+    anios = max(vida, HORIZONTE_PLAZOS_ANIOS)
+    if isinstance(finanzas.precio_electricidad_eur_mwh, (list, tuple)):
+        anios = vida
     balance = calcular_balance(cpd, cargar_hipotesis(c.CONFIG))
     # Parte común a todos los municipios: ingresos − personal − mantenimiento (luz y agua a 0 € aquí)
     comun = costes_ingresos_anuales(cpd, balance, replace(finanzas, horizonte_anios=anios,
@@ -732,7 +804,7 @@ def economia(municipios, proyecto):
             continue
         flujos = (-cpd.inversion_inicial_eur, *(f - balance.energia_red_mwh * p - balance.agua_m3_anio * agua
                                                 for f, p in zip(flujo_comun, luz_anual)))
-        resultado.loc[filas, list(COLUMNAS_ECONOMIA)] = list(_indicadores(flujos, finanzas.tasa_descuento))
+        resultado.loc[filas, list(COLUMNAS_ECONOMIA)] = list(_indicadores(flujos, finanzas.tasa_descuento, vida))
     return resultado.round({"van_meur": 2, "tir_pct": 1, "anios_recuperacion": 1})
 
 

@@ -272,3 +272,95 @@ Flujos de caja: F₀ = −inversión inicial; Fₜ = flujo neto del año t.
 - Fuentes de las hipótesis económicas de la tabla de arriba.
 - Integrar la previsión de precios de la issue #60 (lista de precios por año).
 - Ejecutar los tests y anotar el resultado en `docs/evidencias/P13.md`.
+
+---
+
+# Desglose de componentes del CPD
+
+## Qué es y cómo entra en el cálculo económico
+
+Reparte una parte de la inversión inicial entre los equipos principales del CPD: **servidores,
+RAM, almacenamiento y racks**, con su cantidad, su precio unitario y su coste (`src/componentes_cpd.py`).
+El desglose y la recomendación de cantidades **se ven siempre** en la interfaz; lo único que se elige es
+si su precio entra en el cálculo económico.
+
+| Opción (barra «Tu proyecto», paso del plazo de recuperación) | Inversión que usan el VAN, la TIR, el ROI, el payback y el mantenimiento |
+|---|---|
+| **Sin incluir** (por defecto, como siempre) | La inversión elegida (`inversion_inicial_meur`). |
+| **Incluyendo** | El **mayor** entre la inversión elegida y el coste de los componentes con precio (`con_inversion_efectiva`). |
+
+- **No hay doble conteo.** Los equipos ya estaban dentro de `inversion_inicial_meur` (KPMG 2026 habla
+  de «construcción + equipos»). Por eso el coste de los componentes **no se suma** a la inversión ni
+  se añade a los flujos de cada año: es una sola salida de dinero en el año 0 y, si los equipos cuestan
+  más que la inversión elegida, esta se queda corta y se sube a ese coste. El mantenimiento
+  (un % de la inversión) sube con ella.
+- Los componentes **sin precio no cuentan** (no se inventa su coste).
+- Cuando se sube la inversión, `evaluar_inversion(..., componentes=...)` lo dice en un aviso.
+- La ficha del municipio muestra, debajo del desglose, qué opción está activa (con una marca ✓) y el
+  VAN, la TIR y la recuperación **de las dos opciones**, para compararlas
+  (`modelos_reales.comparar_componentes`). Cambiar de opción no oculta nada.
+- El aviso rojo del plazo mínimo de recuperación también usa la opción elegida.
+- `python -m src.simulador` imprime el resultado sin componentes (como antes) y debajo el de incluyéndolos.
+- No cambia la nota de 0 a 100 de viabilidad territorial, que no depende de precios.
+- Hipótesis de referencia: con 256 GB de RAM por servidor y los precios actuales, los componentes de
+  los 30 MW de referencia suman unos 862 M€ frente a los 450 M€ de inversión; con la opción activa el
+  VAN y la recuperación empeoran mucho. Es consecuencia de usar precios de lista, no un fallo del código.
+- **Límite del modelo de negocio:** los ingresos del simulador son alquiler de potencia (colocation),
+  donde los servidores suelen ser del cliente. Por eso la opción «Sin incluir» es la que corresponde a
+  un operador de colocation y «Incluyendo» a uno que compra también los equipos.
+
+## Cómo se usa
+
+```
+python -m src.componentes_cpd      # imprime el desglose del CPD de referencia
+```
+
+En el cuadro de mandos aparece en la ficha del municipio, en el apartado plegable **«Componentes
+del CPD»** (cerrado por defecto), con la potencia que da la inversión elegida.
+
+## Hipótesis (sección `componentes_cpd` de `config/config.yaml`)
+
+Tipo de cambio: BCE, 1 € = 1,0855 $ (10-12-2026). Los precios en dólares se pasaron a euros con él.
+
+| Parámetro | Valor | Unidad | Fuente y estado |
+|---|---|---|---|
+| `ram_gb_por_servidor` | 256 | GB/servidor | **Supuesto sin fuente publicada** (no hay cifra citable). Servidor de nube general de gama media; uno de IA lleva 512 GB o más y duplicaría el coste de la RAM. |
+| `precio_servidor_eur` | 14 700 | €/unidad | **Supuesto.** Dell PowerEdge R760xs base, 15 957 $ de lista (PCSP, 21-8-2026, del configurador de Dell). Un comprador de 40 000 unidades pagaría menos; la base trae algo de RAM y disco. |
+| `precio_ram_eur_gb` | 25,91 | €/GB | **Supuesto.** CFM, 11-11-2026: DDR5 RDIMM de 64 GB a 1 800 $ (28,1 $/GB). Sube un 10-15 % en el 4T26 y cambia cada mes. |
+| `precio_almacenamiento_eur_tb` | 35,00 | €/TB | **Supuesto.** Mediana SATA en stock, 38 $/TB (DatacenterDisk, datos de Amazon EE. UU., 12-12-2026). Es listado de tienda de discos duros; el NVMe sale a 232 $/TB. |
+| `precio_rack_eur` | 967 | €/unidad con PDU | **Supuesto que infravalora.** Media de tres armarios 42U de Amazon EE. UU. (991,20, 1 079,89 y 1 080,00 $; trackpin.co, nov. 2026). Son armarios de oficina, no racks de CPD. |
+
+Todos los precios son **supuestos de listado o de tienda**, no presupuestos de un proveedor: no hay
+una fuente pública oficial de precios de compra a gran escala. Sirven para dar un orden de
+magnitud. Con `null` el componente sale como «pendiente» y el total solo cuenta lo que tiene
+precio. Para cambiar un precio, ponlo en `config.yaml` con su fuente (cifra, fecha y enlace) en el
+comentario y en esta tabla; los de memoria y discos cambian cada trimestre.
+
+**Resultado a tener en cuenta:** con el precio de lista, 40 000 servidores ya cuestan unos
+588 M€, más que los 450 M€ de inversión inicial de `cpd_referencia`. El desglose lo avisa. O la
+inversión de referencia es baja para ese número de servidores, o los servidores del CPD
+hiperescala se compran mucho por debajo del precio de lista. Es una incoherencia de los datos del
+proyecto que conviene revisar, no algo que el código corrija.
+
+## Cantidades
+
+| Componente | Cantidad |
+|---|---|
+| Servidores | `cpd_referencia.servidores` × potencia del proyecto / potencia de referencia |
+| RAM | servidores × `ram_gb_por_servidor` |
+| Almacenamiento | `almacenamiento_pb` × 1000 (1 PB = 1000 TB) × la misma proporción |
+| Racks | `racks` × la misma proporción |
+
+En el cuadro de mandos el CPD tiene la potencia que sale de la inversión elegida, y las
+cantidades de referencia (40 000 servidores, 2 000 racks, 200 PB para 30 MW) se escalan de forma
+proporcional. Es una hipótesis simple: no se ha comprobado con una fuente que servidores y racks
+crezcan linealmente con la potencia.
+
+## Límites
+
+- Los GB de RAM por servidor (256) son un supuesto sin fuente; es el dato más débil del desglose.
+- Quedan fuera por ahora la red (conmutadores, cableado), la refrigeración, los grupos
+  electrógenos y SAI, y la obra civil: no hay cantidades ni precios en `config.yaml`.
+- Los precios se tratan como en euros constantes y sin impuestos, como el resto de `finanzas`;
+  si una fuente da dólares, hay que convertir y decir el tipo de cambio usado.
+- Los tests (`tests/test_componentes_cpd.py`) usan precios de mentira, no los de `config.yaml`, solo para comprobar las cuentas.
