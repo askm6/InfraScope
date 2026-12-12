@@ -95,13 +95,13 @@ def test_consumos_salen_del_simulador():
     referencia: 248.346 MWh y 220.752 m³ al año (docs/evidencias/P12.md). Precios de prueba: 100 €/MWh y 2 €/m³."""
     municipios = pd.DataFrame({"precio_medio_eur_mwh": [100.0], "coste_unitario_eur_m3": [2.0]})
 
-    tabla = modelos_reales.consumos(municipios, proyecto(inversion=270))
+    tabla = modelos_reales.consumos(municipios, proyecto(inversion=270, anios=20))
 
     fila = tabla.iloc[0]
     assert fila["potencia_mw"] == pytest.approx(30)
     assert fila["energia_gwh_anual"] == pytest.approx(248.3)
     assert fila["agua_m3_anual"] == pytest.approx(220752)
-    assert fila["coste_energia_meur"] == pytest.approx(496.69)          # 248.346 × 100 × 20 / 10⁶ (20 años de vida útil)
+    assert fila["coste_energia_meur"] == pytest.approx(496.69)          # 248.346 × 100 × 20 / 10⁶ (plazo de 20 años)
     assert fila["coste_agua_meur"] == pytest.approx(8.83)               # 220.752 × 2 × 20 / 10⁶
     assert list(tabla.columns) == list(modelos_reales.COLUMNAS_CONSUMOS)
 
@@ -146,16 +146,16 @@ def finanzas_de_prueba(**cambios):
     return HipotesisFinancieras(**valores)
 
 
-def test_economia_da_lo_mismo_que_el_simulador_con_los_precios_del_municipio_y_toda_la_vida_util(monkeypatch):
+def test_economia_da_lo_mismo_que_el_simulador_con_los_precios_del_municipio_y_el_plazo_elegido(monkeypatch):
     from dataclasses import replace
 
     from src.simulador import calcular_balance, cargar_hipotesis, evaluar_inversion, tir
     monkeypatch.setattr(modelos_reales, "_finanzas", finanzas_de_prueba)
     municipios = pd.DataFrame({"precio_medio_eur_mwh": [100.0, None], "coste_unitario_eur_m3": [3.0, None]})
 
-    tabla = modelos_reales.economia(municipios, proyecto())
+    tabla = modelos_reales.economia(municipios, proyecto(anios=20))
 
-    cpd = modelos_reales.cpd_del_proyecto(proyecto())
+    cpd = modelos_reales.cpd_para_finanzas(proyecto(anios=20))
     balance = calcular_balance(cpd, cargar_hipotesis(c.CONFIG))
     # El horizonte es la vida útil del CPD (20 años): el plazo del usuario no lo acorta
     horizonte = replace(finanzas_de_prueba(), horizonte_anios=cpd.vida_util_anios)
@@ -170,20 +170,21 @@ def test_economia_da_lo_mismo_que_el_simulador_con_los_precios_del_municipio_y_t
             assert pd.isna(fila.tir_pct)
         else:
             assert fila.tir_pct == pytest.approx(valor_tir * 100, abs=0.1)
-        if resultado.payback_anios is None:
-            assert pd.isna(fila.anios_recuperacion)
+        if resultado.payback_anios is None:     # no se recupera en la vida útil: la app lo busca hasta 50 años
+            assert pd.isna(fila.anios_recuperacion) or fila.anios_recuperacion > cpd.vida_util_anios
         else:
             assert fila.anios_recuperacion == pytest.approx(resultado.payback_anios, abs=0.1)
 
 
-def test_economia_no_depende_del_plazo_que_elige_el_usuario(monkeypatch):
+def test_economia_usa_el_plazo_que_elige_el_usuario_para_el_van_pero_no_para_la_recuperacion(monkeypatch):
     monkeypatch.setattr(modelos_reales, "_finanzas", finanzas_de_prueba)
     municipios = pd.DataFrame({"precio_medio_eur_mwh": [100.0], "coste_unitario_eur_m3": [3.0]})
 
     corto = modelos_reales.economia(municipios, proyecto(anios=10))
     largo = modelos_reales.economia(municipios, proyecto(anios=20))
 
-    pd.testing.assert_frame_equal(corto, largo)
+    assert corto["van_meur"].iloc[0] != largo["van_meur"].iloc[0]          # el VAN cuenta los años elegidos
+    pd.testing.assert_series_equal(corto["anios_recuperacion"], largo["anios_recuperacion"])   # la recuperación es la misma
 
 
 def test_plazo_minimo_es_el_payback_mas_corto_redondeado_hacia_arriba(monkeypatch):
@@ -247,7 +248,7 @@ def test_ficha_calcula_el_peso_sobre_el_municipio_y_la_red():
     assert f["agua_pct"] == pytest.approx(10.0)
     assert f["mw_necesarios"] == pytest.approx(p.potencia_mw * p.refrigeracion.pue)
     assert f["cabe_en_la_red"] == (30.0 >= f["mw_necesarios"])
-    assert f["coste_anual_meur"] == pytest.approx(50.0 / modelos_reales.vida_util_anios())   # coste de la vida útil
+    assert f["coste_anual_meur"] == pytest.approx(50.0 / proyecto().anios)   # coste del plazo elegido
     assert f["co2_t_anio"] is None                                     # sin factor de emisión
 
 
@@ -343,3 +344,63 @@ def test_las_coordenadas_son_las_del_poligono_del_modelo():
     lat, lon, decimales, texto = c.coordenadas_del_sitio(tabla.iloc[1])   # sin polígono: el punto del municipio
     assert (lat, lon, decimales) == (40.0, -4.0, 4)
     assert "Punto de referencia" in texto
+
+
+def test_desglose_de_componentes_escala_con_la_potencia_del_proyecto():
+    from types import SimpleNamespace
+    proyecto = SimpleNamespace(inversion_meur=450, potencia_mw=15, refrigeracion=c.Refrigeracion.EVAPORATIVA)
+    tabla = modelos_reales.desglose_componentes(proyecto).tabla.set_index("componente")
+    assert tabla.loc["Racks (con PDU)", "cantidad"] == 1000        # la mitad de la potencia de referencia (30 MW)
+
+
+def test_cpd_para_finanzas_solo_cuenta_los_componentes_si_se_pide(monkeypatch):
+    from dataclasses import replace
+    from src import componentes_cpd
+    precios = componentes_cpd.HipotesisComponentes(precio_servidor_eur=1_000_000)   # PRUEBA: miles de millones
+    monkeypatch.setattr(componentes_cpd, "cargar_componentes", lambda ruta: precios)
+    elegida = proyecto().inversion_meur * 1_000_000
+    assert modelos_reales.cpd_para_finanzas(proyecto()).inversion_inicial_eur == elegida          # sin incluir: como siempre
+    con = modelos_reales.cpd_para_finanzas(replace(proyecto(), con_componentes=True))
+    assert con.inversion_inicial_eur > elegida                                                    # incluyendo: sube
+    monkeypatch.setattr(componentes_cpd, "cargar_componentes", lambda ruta: componentes_cpd.HipotesisComponentes())
+    sin_precios = replace(proyecto(), con_componentes=True)
+    assert modelos_reales.cpd_para_finanzas(sin_precios).inversion_inicial_eur == elegida         # sin precios: no cambia
+
+
+def test_comparar_componentes_da_los_dos_casos_y_el_desglose_no_cambia(monkeypatch):
+    from dataclasses import replace
+    from src import componentes_cpd
+    monkeypatch.setattr(modelos_reales, "_finanzas", finanzas_de_prueba)
+    precios = componentes_cpd.HipotesisComponentes(precio_servidor_eur=1_000_000)
+    monkeypatch.setattr(componentes_cpd, "cargar_componentes", lambda ruta: precios)
+    fila = {"precio_medio_eur_mwh": 100.0, "coste_unitario_eur_m3": 3.0}
+
+    casos = modelos_reales.comparar_componentes(fila, proyecto())
+
+    assert set(casos) == {False, True}
+    assert casos[True]["inversion_meur"] > casos[False]["inversion_meur"] == proyecto().inversion_meur
+    assert casos[True]["van_meur"] < casos[False]["van_meur"]                 # más inversión, menos VAN
+    # el desglose se calcula igual con la opción activa o no: no se oculta nada
+    sin = modelos_reales.desglose_componentes(proyecto())
+    con = modelos_reales.desglose_componentes(replace(proyecto(), con_componentes=True))
+    pd.testing.assert_frame_equal(sin.tabla, con.tabla)
+
+
+def test_economia_con_componentes_es_la_del_simulador_con_esa_inversion(monkeypatch):
+    from dataclasses import replace
+    from src import componentes_cpd
+    from src.simulador import calcular_balance, cargar_hipotesis, evaluar_inversion
+    monkeypatch.setattr(modelos_reales, "_finanzas", finanzas_de_prueba)
+    precios = componentes_cpd.HipotesisComponentes(precio_servidor_eur=100_000)
+    monkeypatch.setattr(componentes_cpd, "cargar_componentes", lambda ruta: precios)
+    municipios = pd.DataFrame({"precio_medio_eur_mwh": [100.0], "coste_unitario_eur_m3": [3.0]})
+    caso = replace(proyecto(anios=20), con_componentes=True)
+
+    tabla = modelos_reales.economia(municipios, caso)
+
+    cpd = modelos_reales.cpd_para_finanzas(caso)
+    assert cpd.inversion_inicial_eur > caso.inversion_meur * 1_000_000
+    resultado = evaluar_inversion(cpd, calcular_balance(cpd, cargar_hipotesis(c.CONFIG)),
+                                  replace(finanzas_de_prueba(), horizonte_anios=cpd.vida_util_anios,
+                                          precio_electricidad_eur_mwh=100.0, precio_agua_eur_m3=3.0))
+    assert tabla["van_meur"].iloc[0] == pytest.approx(resultado.van_eur / 1e6, abs=0.01)

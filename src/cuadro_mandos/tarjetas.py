@@ -259,7 +259,7 @@ def _valor_modelo(modelo, fila, proyecto):
     valor = fila[modelo.columna]
     if pd.isna(valor):
         if modelo is ui.ModeloPendiente.RECUPERACION and pd.notna(fila.get("van_meur")):
-            return f"más de {modelos_reales.vida_util_anios()}"      # no se recupera durante la vida útil del CPD
+            return f"más de {modelos_reales.HORIZONTE_PLAZOS_ANIOS}"      # ni en el horizonte máximo de plazos
         return "—"
     if modelo is ui.ModeloPendiente.PROBABILIDAD:
         return ui.numero(valor * 100, 0)
@@ -279,7 +279,7 @@ def _lecturas_de_los_modelos(fila, proyecto):
     if van is not None and pd.notna(van):
         textos.append(tr("VAN positivo: la inversión compensa.") if van >= 0 else
                       tr("VAN negativo: en {anios} años la inversión no compensa.",
-                         anios=modelos_reales.vida_util_anios()))
+                         anios=proyecto.anios))
     return "".join(ui.lectura(t) for t in textos)
 
 
@@ -306,7 +306,7 @@ def _tu_cpd(fila, proyecto):
     demanda = modelos_reales.demanda_de_la_comunidad(fila.get("ccaa"))
     anual = f["coste_anual_meur"]
     ui.html(CSS_FICHA + ui.plegable(tr("Tu centro de datos aquí"), ui.rejilla([
-                ui.metrica(tr("Energía y agua · {anios} años", anios=modelos_reales.vida_util_anios()),
+                ui.metrica(tr("Energía y agua · {anios} años", anios=proyecto.anios),
                            ui.numero(fila["coste_operativo_meur"]), "M€"),
                 ui.metrica(tr("Al año"), _sin_dato(anual, ui.numero(anual or 0, 2)), "M€"),
                 ui.metrica(tr("Potencia"), ui.numero(proyecto.potencia_mw), "MW"),
@@ -314,6 +314,9 @@ def _tu_cpd(fila, proyecto):
                 ui.metrica(tr("Agua para refrigerar"), ui.numero(f["agua_cpd_m3"], 0), tr("m³/año")),
                 ui.metrica(tr("Agua al día"), ui.numero(f["agua_cpd_m3_dia"], 0), tr("m³/día"))])
             + _resultados_de_los_modelos(fila, proyecto)))
+
+    # ¿En qué se gasta la inversión? Reparto de los equipos principales (no se suma a la inversión)
+    ui.html(ui.plegable(tr("Componentes del CPD"), _componentes(proyecto, fila)))
 
     # ¿Cuánto pesa sobre el municipio?
     luz = f["luz_pct"]
@@ -367,6 +370,60 @@ def _tu_cpd(fila, proyecto):
                 ui.grafica_anual(demanda["anio"].tolist(), demanda["gwh"].tolist(), demanda["comprobado"].tolist(), "GWh")
                 + f"<div class='aviso'>{cuota_cpd} {hasta}</div>"))
     ui.html(ui.plegable(tr("Embalses de su cuenca"), _embalses_cuenca(f["embalses"], fila.get("codigo_provincia")), abierto=False))
+
+
+def _componentes(proyecto, fila=None):
+    """Recomendación de componentes (cantidad, precio y coste de los equipos principales para la potencia
+    elegida), qué opción de cálculo está activa y, con la `fila` del municipio, el VAN, la TIR y la recuperación
+    sin y con su precio. Los precios sin fuente salen como «pendiente»: no se inventa ninguna cifra. El desglose se
+    ve siempre; la opción de la barra solo decide si su coste entra en la inversión del cálculo económico."""
+    d = modelos_reales.desglose_componentes(proyecto)
+    lineas = [f"<div class='lectura'>{ui.icono('recommend', 15)}<span>"
+              f"{escape(tr('Recomendación para {potencia} MW de potencia TI', potencia=ui.numero(proyecto.potencia_mw)))}"
+              "</span></div>"]
+    for fila_c in d.tabla.itertuples():
+        cantidad = "—" if pd.isna(fila_c.cantidad) else f"{ui.numero(fila_c.cantidad, 0)} {tr(fila_c.unidad)}"
+        if pd.isna(fila_c.coste_eur):
+            coste = f"<i>{tr('pendiente')}</i>"
+        else:
+            coste = f"<b>{ui.numero(fila_c.coste_eur / 1e6)} M€</b> ({ui.numero(fila_c.pct_inversion)} %)"
+        lineas.append(ui.dato_lista("memory", f"{escape(tr(fila_c.componente))} · {cantidad} · {coste}"))
+    if d.total_eur > 0:
+        cifras = [(tr("Con precio"), f"{ui.numero(d.total_eur / 1e6)} M€")]
+        if d.resto_eur >= 0:
+            cifras.append((tr("Resto de la inversión"), f"{ui.numero(d.resto_eur / 1e6)} M€"))
+        lineas.append(ui.cifras(cifras))
+        if d.resto_eur < 0:
+            lineas.append(f"<div class='aviso'>{tr('Con estos precios los componentes superan la inversión elegida.')}</div>")
+    html = "".join(lineas) + _comparacion_componentes(proyecto, fila)
+    aviso = tr("Reparto de la inversión inicial, no un coste añadido. Los precios sin fuente publicada "
+               "aparecen como pendientes.")
+    return html + f"<div class='aviso'>{aviso}</div>"
+
+
+def _comparacion_componentes(proyecto, fila):
+    """Qué opción de cálculo está activa y el VAN, la TIR y la recuperación de las dos, una debajo de la otra."""
+    activa = bool(getattr(proyecto, "con_componentes", False))
+    texto = ("Cálculo económico incluyendo el precio de los componentes en la inversión."
+             if activa else "Cálculo económico sin incluir el precio de los componentes (como siempre).")
+    html = f"<div class='lectura'>{ui.icono('info', 15)}<span><b>{escape(tr(texto))}</b></span></div>"
+    if fila is None:
+        return html
+    try:
+        casos = modelos_reales.comparar_componentes(fila, proyecto)
+    except modelos_reales.ModeloNoConectado:
+        return html + f"<div class='aviso'>{tr('Sin las hipótesis financieras no se puede comparar el VAN y la TIR.')}</div>"
+    for con, etiqueta in ((False, "Sin incluir componentes"), (True, "Incluyendo componentes")):
+        caso = casos[con]
+        tir = caso["tir_pct"]
+        recuperacion = caso["anios_recuperacion"]
+        html += ui.dato_lista("payments", f"<b>{escape(tr(etiqueta))}</b>", True if con == activa else None)
+        html += ui.cifras([(tr("Inversión"), f"{ui.numero(caso['inversion_meur'], 0)} M€"),
+                           (tr("VAN"), f"{ui.numero(caso['van_meur'], 1)} M€"),
+                           (tr("TIR"), tr("sin datos") if pd.isna(tir) else f"{ui.numero(tir, 1)} %"),
+                           (tr("Recup."), tr("sin datos") if pd.isna(recuperacion)
+                            else f"{ui.numero(recuperacion, 1)} {tr('años')}")])
+    return html + f"<div class='aviso'>{tr('La marca ✓ indica la opción activa; la otra se muestra solo para comparar.')}</div>"
 
 
 def _embalses_cuenca(embalses, codigo_provincia=None):

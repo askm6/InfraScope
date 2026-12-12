@@ -22,7 +22,16 @@ PRIORIDAD = {
 PRIORIDAD_CORTA = {p: texto.split(": ", 1)[1] for p, texto in PRIORIDAD.items()}
 PANTALLA = {estado.Pantalla.MAPA: ":material/public: Mapa", estado.Pantalla.RANKING: ":material/leaderboard: Ranking"}
 INVERSION, ANIOS, REFRIGERACION, PRIORIDAD_CLAVE = "inversion", "anios", "refrigeracion", "prioridad"
-DEFECTO = {INVERSION: 20, ANIOS: 10, REFRIGERACION: c.Refrigeracion.EVAPORATIVA, PRIORIDAD_CLAVE: c.Prioridad.EQUILIBRADA}
+COMPONENTES = "componentes"       # ¿el precio de los componentes entra en el cálculo económico? (False = como siempre)
+DEFECTO = {INVERSION: 20, ANIOS: 10, REFRIGERACION: c.Refrigeracion.EVAPORATIVA, PRIORIDAD_CLAVE: c.Prioridad.EQUILIBRADA,
+           COMPONENTES: False}
+COMPONENTES_OPCIONES = {False: ":material/visibility_off: Sin incluir", True: ":material/add_shopping_cart: Incluyendo"}
+COMPONENTES_TEXTO = {
+    False: "El desglose se ve, pero su precio no entra en la inversión: el VAN, la TIR y la recuperación usan la "
+           "inversión que has elegido.",
+    True: "El precio de los componentes entra en la inversión inicial (el mayor entre lo que has elegido y su coste, "
+          "sin sumarlos): el VAN, la TIR y la recuperación se calculan con ella.",
+}
 
 
 def _opcion(texto):
@@ -43,16 +52,20 @@ REFRIGERACION_ICONO = {c.Refrigeracion.AIRE: "air", c.Refrigeracion.EVAPORATIVA:
 # Inversión: un solo deslizador con paradas sensatas (antes iba de 5 a 1.000 M€ en línea recta y 20 M€ quedaba
 # pegado a la izquierda; además había atajos para lo mismo)
 PARADAS_INVERSION = (5, 10, 15, 20, 30, 40, 50, 75, 100, 150, 200, 300, 500, 750, 1000)
-ANIOS_OPCIONES = tuple(range(5, 31))                      # plazos para recuperar la inversión: botones, más fácil que un deslizador
+ANIOS_OPCIONES = tuple(range(5, modelos_reales.HORIZONTE_PLAZOS_ANIOS + 1))                      # plazos para recuperar la inversión: botones, más fácil que un deslizador
+
+
+def _plazo_minimo(inversion_meur, refrigeracion, con_componentes=False):
+    """Años exactos (p. ej. 31,1) en los que el simulador recupera la inversión elegida con la refrigeración
+    elegida, con los precios de los componentes incluidos. 0 si no hay dato (simulador sin conectar o sin
+    recuperación): entonces no se bloquea nada."""
+    return modelos_reales.plazo_recuperacion_anios(inversion_meur, refrigeracion, con_componentes) or 0
 
 
 def _plazos_posibles():
-    """Los plazos que tienen sentido: no menos que lo que tarda en recuperarse según el simulador
-    (modelos_reales.plazo_minimo_anios) ni más que la vida útil del CPD. Si el simulador no está conectado,
-    solo se limita por la vida útil."""
-    minimo = modelos_reales.plazo_minimo_anios() or 0
-    validos = tuple(a for a in ANIOS_OPCIONES if minimo <= a <= modelos_reales.vida_util_anios())
-    return validos or ANIOS_OPCIONES[:1]
+    """Los plazos que se pueden elegir: de 5 a 50 años. Los menores que _plazo_minimo() se pueden mover con el
+    deslizador pero salen en rojo y no dejan seguir (no son realistas)."""
+    return ANIOS_OPCIONES
 # Cada refrigeración contada sin tecnicismos (el PUE y los litros salen debajo, en pequeño)
 REFRIGERACION_TEXTO = {
     c.Refrigeracion.AIRE: "Ventiladores con aire de fuera: casi no usa agua, pero es la que más luz gasta.",
@@ -184,6 +197,12 @@ def _datos_cpd(proyecto):
     piezas = [("bolt", ui.numero(proyecto.potencia_mw), "MW"),
               ("electric_meter", ui.numero(proyecto.energia_gwh_anual), "GWh/año"),
               ("water_drop", ui.numero(agua_m3 / 1000), "mil m³/año")]
+    desglose = modelos_reales.desglose_componentes(proyecto)       # servidores y racks escalados a la potencia
+    cantidades = desglose.tabla.set_index("componente")["cantidad"]
+    piezas += [("dns", ui.numero(cantidades["Servidores (sin RAM ni almacenamiento)"], 0), "servidores"),
+               ("view_agenda", ui.numero(cantidades["Racks (con PDU)"], 0), "racks")]
+    if desglose.total_eur > 0:                                     # solo lo que tiene precio (la RAM sigue pendiente)
+        piezas.append(("payments", ui.numero(desglose.total_eur / 1e6, 0), "M€ en equipos"))
     return (f"<div class='datos-cpd'><span class='cejilla'>{tr('Tu centro de datos')}</span>" + "".join(
         f"<span>{ui.icono(icono, 15)}<b>{valor}</b> {tr(unidad)}</span>" for icono, valor, unidad in piezas)
         + f"<small>{tr('estimación orientativa')}</small></div>")
@@ -225,6 +244,15 @@ def _menu_proyecto():
                     f"<span>{ui.numero(1000, 0)} M€</span></div>")
         with st.container(key="paso_menu_1"):
             ui.html(_cabeza_paso(1) + _cifra_grande(_actual(ANIOS), tr("años")))
+            # Precio de los componentes en el cálculo económico: el desglose se ve siempre, esto decide si su
+            # coste entra en la inversión del VAN, la TIR, la recuperación y el plazo mínimo que se avisa
+            ui.html(f"<span class='cejilla'>{tr('Precio de los componentes en el cálculo')}</span>")
+            con_componentes = st.pills(
+                tr("Precio de los componentes en el cálculo"), list(COMPONENTES_OPCIONES), key=COMPONENTES,
+                label_visibility="collapsed", format_func=lambda v: _opcion(COMPONENTES_OPCIONES[v]),
+                on_change=_sin_vacio, args=(COMPONENTES, DEFECTO[COMPONENTES]))
+            con_componentes = DEFECTO[COMPONENTES] if con_componentes is None else con_componentes
+            ui.html(f"<div class='info-refrigeracion'><p>{tr(COMPONENTES_TEXTO[con_componentes])}</p></div>")
             plazos = _plazos_posibles()
             actual = _actual(ANIOS)
             # value= con el valor actual (como la inversión); si ya no es un plazo posible, el más cercano
@@ -234,6 +262,13 @@ def _menu_proyecto():
             minimo, maximo = (tr("{anios} años", anios=plazo) for plazo in (plazos[0], plazos[-1]))
             ui.html(f"<div class='escala'><span>{minimo}</span><span>{tr('más rápido · más tranquilo')}</span>"
                     f"<span>{maximo}</span></div>")
+            plazo_minimo = _plazo_minimo(inversion, _actual(REFRIGERACION), bool(st.session_state.get(COMPONENTES)))
+            plazo_invalido = anios < plazo_minimo
+            if plazo_invalido:     # en rojo y sin poder seguir: con estos costes no se recupera tan pronto
+                st.error(tr("Con una inversión de {inversion} M€ vas a necesitar al menos {minimo} años para "
+                            "recuperarla: elige {entero} años o más.", inversion=ui.numero(inversion, 0),
+                            minimo=ui.numero(plazo_minimo, 1), entero=math.ceil(plazo_minimo)),
+                         icon=":material/error:")
         with st.container(key="paso_menu_2"):
             ui.html(_cabeza_paso(2))
             refrigeracion = st.pills(
@@ -251,7 +286,8 @@ def _menu_proyecto():
             with pista:
                 ui.html(f"<div class='info-refrigeracion'><p><b>{escape(tr(PRIORIDAD_CORTA[prioridad]))}.</b> "
                         f"{tr(PRIORIDAD_TEXTO[prioridad])}</p>{_lo_que_mas_pesa(modelos_reales.pesos_de_la_nota(pesos))}</div>")
-        proyecto = Proyecto(inversion, anios, refrigeracion, datos.pesos_como_tupla(pesos), fuente=_fuente())
+        proyecto = Proyecto(inversion, anios, refrigeracion, datos.pesos_como_tupla(pesos), fuente=_fuente(),
+                            con_componentes=bool(con_componentes))
         with st.container(key="paso_menu_4"):
             try:
                 mejor = _mejor_en_vivo(datos.provincias(proyecto).iloc[0])
@@ -272,7 +308,9 @@ def _menu_proyecto():
                 st.button(tr("Atrás"), icon=":material/arrow_back:", key="menu_atras", disabled=paso == 0,
                           on_click=_ir_a, args=(paso - 1,))
                 st.button(tr("Ver resultado" if paso == TOTAL_PASOS - 1 else "Siguiente"), icon=":material/arrow_forward:",
-                          icon_position="right", type="primary", key="menu_siguiente", on_click=_ir_a, args=(paso + 1,))
+                          icon_position="right", type="primary", key="menu_siguiente", on_click=_ir_a, args=(paso + 1,),
+                          disabled=plazo_invalido and paso >= 1,
+                          help=tr("Elige un plazo realista para seguir") if plazo_invalido and paso >= 1 else None)
             else:
                 st.button(tr("Cambiar algo"), icon=":material/arrow_back:", key="menu_atras", on_click=_ir_a,
                           args=(TOTAL_PASOS - 1,))

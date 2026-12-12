@@ -1,159 +1,162 @@
-# InfraScope requirements
+# Requisitos de InfraScope
 
-## Purpose
+## Objetivo
 
-Track the assignment requirements, their implementation status
+Seguir los requisitos del enunciado (`P3 Enunciado.pdf`), su estado de implementación y las
+pruebas necesarias para comprobarlos.
 
-and the evidence needed to verify them.
+**Estado revisado:** rama `117-latest-improvements`, con los cambios sin confirmar (commit) de la
+copia local, sobre el commit `718d6d8`. El estado se ha comprobado leyendo el código y la
+documentación de `docs/`; no se han ejecutado las pruebas ni el pipeline para esta revisión, y
+`data/` está fuera de Git y puede faltar. Por eso ningún requisito figura como «Verificado»: falta
+dejar registrada la evidencia (ver `docs/evidencias/`).
 
-## Status definitions
+## Definición de estados
 
-- Pending: implementation has not started.
+- **Pendiente**: no se ha empezado.
+- **Parcial**: existen algunas de las piezas necesarias.
+- **Implementado**: el comportamiento existe en el código, pero falta verificarlo con los datos reales.
+- **Verificado**: las comprobaciones de aceptación se han superado y hay evidencia registrada.
 
-- Partial: some required components exist.
+## Matriz de requisitos
 
-- Implemented: the required behaviour exists but still needs verification.
-
-- Verified: the acceptance checks have passed and evidence is recorded.
-
-## Requirement matrix
-
-| ID | Requirement | Current status | Acceptance check |
+| ID | Requisito | Estado actual | Comprobación de aceptación |
 |---|---|---|---|
-| R01 | Identify and collect relevant data sources. | Partial. Source datasets and download scripts exist; provenance, licences, coverage and recovery instructions still need to be consolidated. | Check that each selected source has a documented origin, retrieval date, licence, geographic and temporal coverage, and a reproducible retrieval or recovery procedure. |
-| R02 | Design ETL processes to integrate heterogeneous data. | Partial. `run_pipeline.py` connects processing steps and `src/etl.py` integrates selected indicators; additional indicators and end-to-end verification remain pending. | Run the pipeline with documented inputs and verify that the integrated output preserves municipality keys, avoids duplicate rows and records missing or unmatched data. |
-| R03 | Clean, transform and validate the collected data. | Partial. Cleaning scripts and validation tests exist; verification of the complete selected dataset remains pending. | Run the relevant checks for keys, types, units, duplicates, missing values and valid ranges. Confirm that invalid records are reported and that the resulting datasets follow the agreed formats. |
-| R04 | Design a Data Lake and a Data Warehouse. | Partial. Lake processing exists; `src/warehouse.py` is empty in the reviewed version. | Rebuild the Lake and Warehouse, verify that a SQL query matches its source data, and confirm that repeated loading does not duplicate records. |
-| R05 | Perform exploratory data analysis. | Pending. No exploratory analysis module or completed analysis report was identified in the reviewed repository. | Generate reproducible summaries and plots showing missing values, distributions and unusual observations, and document the findings. |
-| R06 | Analyse relationships between territorial variables and CPD viability. | Pending. The relationships and their interpretation still need to be evaluated. | Generate selected correlation measures and scatter plots, record the observations used, and explain the findings and limitations. |
-| R07 | Build and evaluate Machine Learning models for a documented prediction target. | Pending. `src/modelos.py` is empty in the reviewed version. | Train a simple baseline and candidate models using separate training and evaluation data. Compare their metrics and document the selected model and its limitations. |
-| R08 | Simulate CPD scenarios and estimate resource impact, operating costs and investment returns. | Pending. `src/simulador.py` is empty in the reviewed version. | Run a scenario with known inputs and compare consumption, costs and returns against independent calculations. Invalid inputs and unavailable territorial data must produce clear messages. |
-| R09 | Provide an interactive dashboard for comparing CPD locations. | Pending. `src/dashboard.py` is empty in the reviewed version. | Open the application, configure a valid scenario, compare municipalities and verify that displayed and exported results match. Invalid inputs must produce clear messages. |
-| R10 | Forecast the evolution of relevant variables using time-series models. | Pending. Forecasting and its evaluation are not implemented in the reviewed version. | Compare forecasts with a simple baseline using chronological training and evaluation periods. Produce a ten-year electricity-demand projection and document forecast errors, uncertainty and limitations. |
+| R01 | Identificar y recopilar las fuentes de datos relevantes. | **Parcial.** Hay datasets de origen en `data/raw/` y scripts de descarga (AEMET, REE, Datadis y otros), y `docs/fuentes.md` documenta la red eléctrica y el suelo industrial. Falta un informe único con origen, fecha de descarga, licencia, cobertura y recuperación de **todas** las fuentes (D02). | Cada fuente tiene origen, fecha de obtención, licencia, cobertura geográfica y temporal, y un procedimiento reproducible de descarga o recuperación. |
+| R02 | Diseñar procesos ETL para integrar datos heterogéneos. | **Implementado.** `run_pipeline.py` encadena descargas, un script de limpieza por fuente (`src/*.py`), `src/etl.py` (tabla única por municipio) y `src/convertir_parquet.py`. Falta verificarlo de principio a fin con todos los datos. | Ejecutar el pipeline con entradas documentadas y comprobar que se conservan las claves municipales, no hay filas duplicadas y se registran los datos ausentes o sin emparejar. |
+| R03 | Limpiar, transformar y validar los datos. | **Implementado.** Cada fuente tiene su limpieza; `comprobar_datos.py` cuadra los datos con cifras oficiales y el catálogo de Parquet (`data/silver/catalogo.json`) valida columnas y tipos. Falta la verificación con el conjunto completo. | Revisar claves, tipos, unidades, duplicados, ausentes y rangos válidos; los registros inválidos se informan y los datasets resultantes siguen los formatos acordados. |
+| R04 | Diseñar un Data Lake y un Data Warehouse. | **Implementado.** Lago con capas Bronze/Silver/Gold en Parquet (`src/lago.py`, `docs/data_lake.md`) y Warehouse en DuckDB con modelo en estrella (`src/warehouse.py`, `docs/almacenamiento.md`, `tests/test_warehouse.py`). Falta registrar la verificación de una consulta SQL contra sus datos de origen. | Reconstruir Lake y Warehouse, comprobar que una consulta SQL coincide con su origen y que cargar de nuevo no duplica registros. |
+| R05 | Realizar análisis exploratorio de datos (EDA). | **Pendiente.** No hay un módulo ni un informe de EDA propios en el repositorio (resúmenes de ausentes, distribuciones y valores atípicos). Solo hay validaciones de calidad dentro de la limpieza. | Generar resúmenes y gráficos reproducibles de ausentes, distribuciones y observaciones inusuales, y documentar los hallazgos. |
+| R06 | Analizar la relación entre las variables territoriales y la viabilidad. | **Pendiente.** No hay un análisis propio de correlaciones ni diagramas de dispersión. Los modelos solo calculan la importancia de variables (`docs/modelos.md`), que no sustituye al análisis. | Calcular correlaciones y gráficos de dispersión, registrar las observaciones usadas y explicar hallazgos y límites. |
+| R07 | Construir y evaluar modelos de Machine Learning con un objetivo documentado. | **Implementado.** Objetivo `tiene_cpd` y validación común (`src/validacion_modelos.py`): partición por provincias, validación cruzada, métricas y líneas base. Modelos: regresión logística de Olalla, candidato gaussiano (Naive Bayes), 7 modelos por factor (`src/modelos/modelos_por_factor.py`, uno por energía, agua, clima, telecomunicaciones, suelo y riesgos, transporte y socioeconómico) y el modelo opcional del mejor sitio de 9 factores. `src/modelos.py` sigue vacío (los modelos viven en `src/modelos/`). Ver las limitaciones de la etiqueta en `docs/modelos.md`. | Entrenar una línea base y varios candidatos con datos de entrenamiento y evaluación separados, comparar métricas y documentar el modelo elegido y sus límites. |
+| R08 | Simular escenarios de CPD y estimar impacto en recursos, costes operativos y rentabilidad. | **Implementado.** `src/simulador.py`: energía TI y total (PUE), agua (WUE), generación propia, emisiones indirectas, impacto local, costes anuales, **VAN, TIR, ROI y payback**, y análisis de sensibilidad. `src/componentes_cpd.py` añade el **desglose de componentes** (servidores, RAM, almacenamiento y racks) y la inversión efectiva. Hipótesis en `config/config.yaml` (`simulador`, `finanzas`, `componentes_cpd`). Con los precios de lista actuales, la inversión efectiva sube por encima de la de referencia y el VAN sale negativo (ver `docs/simulacion.md`). Varias hipótesis siguen siendo supuestos con fuente limitada (RAM por servidor, horas equivalentes de FV y eólica en `null`). | Ejecutar un escenario con entradas conocidas y comparar consumos, costes y rentabilidad con cálculos independientes; las entradas inválidas y los datos territoriales no disponibles dan mensajes claros. |
+| R09 | Ofrecer un cuadro de mandos interactivo para comparar ubicaciones. | **Implementado.** Cuadro de mandos en Streamlit (`src/cuadro_mandos/`, arranque con `python iniciar.py`): mapa por provincias, ficha por municipio, ranking con descarga en CSV, menú «Tu proyecto» y modo Real con los 7 modelos por factor. Incluye el apartado «Componentes del CPD» y las previsiones. API local con FastAPI (`src/api.py`, `docs/api-local.md`): ampliación fuera del enunciado. Falta la prueba funcional completa con todos los datos. | Abrir la aplicación, configurar un escenario válido, comparar municipios y comprobar que lo mostrado y lo exportado coinciden; las entradas inválidas dan mensajes claros. |
+| R10 | Prever la evolución de variables relevantes con series temporales. | **Implementado.** `src/previsiones.py`: series mensuales de demanda eléctrica, precio de la electricidad y llenado de embalses; modelos de referencia, Holt-Winters y SARIMA, con selección por error en un periodo de prueba cronológico (MAE, RMSE, MAPE) y proyección a 120 meses con intervalos (`data/gold/previsiones*.parquet`). La #60 sigue abierta a la espera de datos históricos verificados (`docs/previsiones.md`). | Comparar con una línea base usando periodos cronológicos de entrenamiento y prueba; obtener una proyección de demanda eléctrica a diez años y documentar errores, incertidumbre y límites. |
 
-## CPD inputs
+## Entradas del CPD
 
-The simulator must cover the CPD inputs listed in the assignment.
+El simulador debe cubrir las entradas del CPD que enumera el enunciado. Los valores de referencia
+están en la sección `cpd_referencia` de `config/config.yaml`, y la clase `CPD` (`src/cpd.py`) valida
+los rangos de los parámetros. La columna «Uso previsto» indica para qué se usa cada entrada. Las
+reglas de cálculo concretas siguen pendientes de revisión del equipo (ver Q04 y Q05).
 
-The following table tracks their validation and intended use.
-
-Specific limits and calculation rules require team review.
-
-| ID | Input | Unit or format | Validation | Intended use |
+| ID | Entrada | Unidad o formato | Validación | Uso previsto |
 |---|---|---|---|---|
-| IN01 | Built area | m² | Positive value. | Describe the required building area and assess land requirements where suitable data exists. |
-| IN02 | Technical rooms | Integer | Positive whole number. | Describe the CPD layout. |
-| IN03 | Racks | Integer | Positive whole number. | Describe equipment capacity. |
-| IN04 | Servers | Integer | Positive whole number. | Describe equipment capacity. |
-| IN05 | Installed IT power | MW | Positive value. | Calculate IT energy consumption using utilisation and operating hours. |
-| IN06 | Storage capacity | PB | Non-negative value. | Describe the scenario's storage capacity. |
-| IN07 | Processing capacity | TFLOPS | Non-negative value. | Describe the scenario's processing capacity. |
-| IN08 | Redundancy level | Tier I–IV | One of the four supported levels. | Record the scenario's redundancy requirement. Its effect on costs and infrastructure remains to be defined. |
-| IN09 | Expected annual energy consumption | MWh/year | Non-negative value. Check consistency with the calculated consumption and document which value takes precedence. | Describe or check the expected facility consumption. |
-| IN10 | Maximum power demand | MW | Positive value. Check consistency with the scenario's operating assumptions. | Compare peak demand with available connection evidence. |
-| IN11 | Power Usage Effectiveness (PUE) | Ratio | Value greater than or equal to 1. | Calculate total facility energy from IT energy. |
-| IN12 | Required renewable energy share | % | Value between 0 and 100. | Record the renewable supply requirement and assess it where compatible evidence exists. |
-| IN13 | Own photovoltaic capacity | MW | Non-negative value. | Estimate solar generation using documented yield assumptions. |
-| IN14 | Own wind capacity | MW | Non-negative value. | Estimate wind generation using documented yield assumptions. |
-| IN15 | Expected cooling-water consumption | L/day | Non-negative value. Check consistency with the WUE-based calculation and document which value takes precedence. | Describe or check the expected daily cooling-water consumption. |
-| IN16 | Cooling type | Air, evaporative, adiabatic or liquid immersion | Select a supported cooling type. | Select the documented cooling assumptions used by the simulator. |
-| IN17 | Water Usage Effectiveness (WUE) | L/kWh of IT energy | Non-negative value. Confirm that the source uses the same energy basis. | Calculate cooling-water consumption from IT energy. |
-| IN18 | Expected average traffic | Gbps | Non-negative value, no greater than peak traffic. | Record the scenario's average connectivity demand. |
-| IN19 | Expected peak traffic | Gbps | Positive value, no lower than average traffic. | Record the maximum connectivity demand. |
-| IN20 | Required network operators | Integer | Positive whole number. | Assess the operator-diversity requirement where suitable evidence exists. |
-| IN21 | Maximum acceptable latency | ms | Positive value. | Record the latency requirement and assess it where compatible measurements exist. |
-| IN22 | Initial investment | EUR | Positive value. | Define the initial cash outflow and check budget consistency with the proposed CPD. |
-| IN23 | Expected operating costs | EUR/year | Non-negative value. Check consistency with calculated costs and document which value takes precedence. | Describe or check the expected annual operating costs. |
-| IN24 | Expected useful life | Years | Positive whole number. | Define the scenario's useful life. Document its relationship with the evaluation period. |
-| IN25 | Required staff | People | Non-negative whole number. | Estimate staffing costs using documented employment-cost assumptions. |
+| IN01 | Superficie construida | m² | Valor positivo. | Describir la superficie del edificio y, donde haya datos, el suelo necesario. |
+| IN02 | Salas técnicas | Entero | Entero positivo. | Describir la distribución del CPD. |
+| IN03 | Racks | Entero | Entero positivo. | Describir la capacidad de equipos; entra en el desglose de componentes. |
+| IN04 | Servidores | Entero | Entero positivo. | Describir la capacidad de equipos; entra en el desglose de componentes. |
+| IN05 | Potencia TI instalada | MW | Valor positivo. | Calcular la energía TI con la utilización y las horas de operación. |
+| IN06 | Capacidad de almacenamiento | PB | Valor no negativo. | Describir la capacidad; entra en el desglose de componentes. |
+| IN07 | Capacidad de procesamiento | TFLOPS | Valor no negativo. | Describir la capacidad de procesamiento. |
+| IN08 | Nivel de redundancia | Tier I–IV | Uno de los cuatro niveles. | Registrar el requisito de redundancia. Su efecto sobre costes e infraestructura sigue sin definir. |
+| IN09 | Consumo anual previsto | MWh/año | No negativo. Se compara con el calculado (tolerancia en `simulador.tolerancia_consumo_pct`). | Describir o comprobar el consumo de la instalación. |
+| IN10 | Potencia máxima demandada | MW | Valor positivo. | Comparar la punta con la capacidad de conexión disponible. |
+| IN11 | PUE | Ratio | Mayor o igual que 1. | Calcular la energía total de la instalación a partir de la energía TI. |
+| IN12 | Porcentaje de renovable exigido | % | Entre 0 y 100. | Calcular la energía renovable requerida y la que queda por contratar. |
+| IN13 | Potencia fotovoltaica propia | MW | No negativo. | Estimar la generación solar (necesita horas equivalentes con fuente; hoy en `null`). |
+| IN14 | Potencia eólica propia | MW | No negativo. | Estimar la generación eólica (necesita horas equivalentes con fuente; hoy en `null`). |
+| IN15 | Consumo previsto de agua de refrigeración | L/día | No negativo. Se compara con el cálculo por WUE. | Describir o comprobar el consumo diario de agua. |
+| IN16 | Tipo de refrigeración | Aire, evaporativa, adiabática o inmersión | Uno de los tipos admitidos. | Elegir las hipótesis de refrigeración del simulador y el filtro de agua. |
+| IN17 | WUE | L/kWh de energía TI | No negativo. | Calcular el consumo de agua de refrigeración a partir de la energía TI. |
+| IN18 | Tráfico medio previsto | Gbps | No negativo, no mayor que el de pico. | Registrar la demanda media de conectividad. |
+| IN19 | Tráfico pico previsto | Gbps | Positivo, no menor que el medio. | Registrar la demanda máxima de conectividad. |
+| IN20 | Operadores de red requeridos | Entero | Entero positivo. | Evaluar la diversidad de operadores donde haya datos. |
+| IN21 | Latencia máxima aceptable | ms | Valor positivo. | Registrar el requisito; la evaluación necesita mediciones compatibles que no hay. |
+| IN22 | Inversión inicial | EUR | Valor positivo. | Salida de caja inicial del VAN, la TIR y el payback; se compara con el desglose de componentes. |
+| IN23 | Costes operativos previstos | EUR/año | No negativo. Se compara con los calculados. | Describir o comprobar los costes anuales. |
+| IN24 | Vida útil prevista | Años | Entero positivo. | Definir la vida útil; su relación con el horizonte de 10 años está por decidir (Q05). |
+| IN25 | Personal necesario | Personas | Entero no negativo. | Estimar el coste de personal con el coste de empresa del INE. |
 
-## Functional questions
+## Preguntas funcionales
 
-| ID | Question | Expected output | Acceptance check |
+| ID | Pregunta | Resultado esperado | Estado actual | Comprobación de aceptación |
+|---|---|---|---|---|
+| F01 | ¿Qué municipios son más adecuados para el CPD? | Comparación ordenada con nota de viabilidad (0–100), desglose por dimensión y avisos de calidad. | **Implementado.** Ranking de provincias y municipios en el cuadro de mandos; Top 3 con `python iniciar.py` y `python run_pipeline.py --ranking`. | El ranking sigue los criterios elegidos y mapa, ficha y exportación coinciden. |
+| F02 | ¿Qué impacto tendría el CPD sobre los recursos locales? | Consumo adicional de energía y agua, y su peso relativo donde haya datos territoriales. | **Implementado.** `impacto_local` en `src/simulador.py` (energía y agua frente al consumo del municipio). Los municipios sin denominador salen como no disponibles. | Comparar con un ejemplo calculado de forma independiente; un denominador ausente o cero da un resultado «no disponible» explícito. |
+| F03 | ¿Hay suministro eléctrico suficiente? | Evaluación condicionada con la potencia del CPD y la capacidad de conexión fechada. | **Parcial.** `src/red_electrica.py` da la capacidad de acceso de REE y la distancia al nudo más cercano (orientativa, no garantiza suministro). Hay nudos con capacidad desconocida. | Unidades y alcance de red compatibles; la capacidad desconocida se mantiene como desconocida. |
+| F04 | ¿Existe riesgo hídrico? | Evaluación con indicadores de agua, refrigeración y límites documentados. | **Parcial.** Hay datos de embalses por cuenca y de suministro (`src/agua.py`, `src/agua_suministro.py`, `src/cuencas_municipios.py`) y la previsión del llenado de embalses. Faltan la calidad del agua y evidencia del suministro local real. | Comparar escenarios con distinta necesidad de agua; los datos de suministro ausentes siguen visibles. |
+| F05 | ¿Cómo evolucionará la demanda eléctrica en los próximos diez años? | Proyección fechada con ámbito geográfico, evaluación e incertidumbre. | **Implementado.** `src/previsiones.py` (referencia, Holt-Winters y SARIMA) y su vista en la ficha. Pendiente de verificación con datos históricos validados (issue #60). | Comparar con observaciones históricas reservadas; la proyección cubre diez años desde su origen. |
+| F06 | ¿Qué costes operativos se esperan? | Desglose de electricidad, agua, personal y mantenimiento, con supuestos y unidades. | **Implementado.** `costes_ingresos_anuales` en `src/simulador.py` (electricidad, agua, personal y mantenimiento) y tarjetas de costes en el cuadro de mandos. Los precios son supuestos con fuente (ver `config.yaml`). | Comparar con costes calculados a mano; el desglose suma el total. |
+| F07 | ¿Qué rentabilidad se estima? | Flujos de caja, ROI y payback, y VAN y TIR cuando tengan sentido, con periodo y supuestos. | **Implementado.** `van`, `tir`, `roi`, `payback`, `evaluar_inversion` y `sensibilidad`; informan de los casos en que no se recupera la inversión o el indicador no está definido. Con los precios actuales el VAN a 10 años sale negativo. | Comprobar un ejemplo de flujos conocido e informar de los casos sin recuperación o sin TIR. |
+| F08 | ¿Qué zonas presentan menor riesgo regulatorio o ambiental? | Comparación de indicadores ambientales y de suelo, con su alcance espacial y comprobaciones pendientes. | **Parcial.** Hay riesgos de inundación y sísmico (`src/riesgos.py`), espacios protegidos de la Red Natura 2000 (`src/espacios_protegidos.py`) y suelo industrial candidato (`src/suelo.py`). Faltan la calificación urbanística y la ocupación del suelo. | Verificar con ejemplos conocidos y mantener los avisos de datos ausentes; distinguir el cribado territorial de una licencia sobre una parcela concreta. |
+
+## Entregables
+
+| ID | Entregable | Estado actual | Comprobación de aceptación |
 |---|---|---|---|
-| F01 | Which municipalities are most suitable for the CPD? | An ordered comparison with viability scores, dimension breakdowns and data-quality warnings. | Verify that the ranking follows the selected criteria and that the map, details and export show consistent results. |
-| F02 | What impact would the CPD have on local resources? | Estimated additional energy and water consumption, with relative impact where compatible territorial data exists. | Compare consumption with an independently calculated example. Missing or zero territorial denominators must produce an explicit unavailable result. |
-| F03 | Is sufficient electricity supply available? | A conditional assessment using CPD power requirements and dated connection-capacity evidence. | Check compatible units, network scope and source dates. Unknown connection capacity must remain explicitly unknown. |
-| F04 | Is there water-related risk? | An assessment using available water indicators, cooling requirements and documented limitations. | Compare scenarios with different water requirements and verify that missing supply evidence remains visible. |
-| F05 | How will electricity demand evolve over the next ten years? | A dated demand projection with its geographic scope, evaluation results and uncertainty. | Compare predictions with held-out historical observations and verify that the future projection covers ten years from its stated forecast origin. |
-| F06 | What operating costs are expected? | A cost breakdown for electricity, water, staff and maintenance, with assumptions and units. | Compare a scenario with independently calculated costs and verify that the breakdown adds up to the reported total. |
-| F07 | What investment return is estimated? | Cash flows, ROI and payback, plus NPV and IRR where meaningful, with the evaluation period and assumptions. | Check a known cash-flow example and report cases where the investment is not recovered or an indicator is undefined. |
-| F08 | Which areas present lower regulatory or environmental risk? | A comparison of available environmental and land-use indicators, with their spatial scope and unresolved checks. | Verify indicators against known examples and preserve missing-data warnings. Distinguish territorial screening from parcel-specific planning approval. |
+| D01 | Especificación del proyecto. | **Parcial.** Este documento recoge requisitos y estados; falta cerrar las decisiones Q01–Q07. | Describe alcance, requisitos funcionales y no funcionales, supuestos y criterios de aceptación. |
+| D02 | Informe de origen de datos. | **Pendiente.** Solo existe `docs/fuentes.md` (red eléctrica y suelo industrial); no cubre todas las fuentes. | Identifica cada fuente, fecha de obtención, licencia, cobertura y limitaciones. |
+| D03 | Informe del cuadro de mandos. | **Parcial.** `docs/cuadro_mandos.md` describe vistas, controles y organización del código, pero su apartado de limitaciones puede estar desactualizado (dice que los modelos aún no se conectan, y ya hay modo Real) y no hay un informe de entrega. | Explica las vistas, controles y flujo de decisión con la aplicación implementada. |
+| D04 | Informe de análisis de datos. | **Pendiente.** Depende de R05 y R06. | Presenta un análisis reproducible, hallazgos y límites ligados a los datasets revisados. |
+| D05 | Informe de visualización de datos. | **Pendiente.** | Justifica los gráficos elegidos e incluye figuras legibles con fuentes, unidades y periodos. |
+| D06 | Documentación de gestión y almacenamiento de datos. | **Implementado.** `docs/data_lake.md`, `docs/almacenamiento.md` y `docs/contratos.md`. | Describe Lake, Warehouse, esquemas, flujo de datos y recuperación. |
+| D07 | Prototipo funcional y código fuente versionado. | **Implementado.** Código en `src/`, 25 archivos de tests en `tests/` y documentación por módulo en `docs/` (docstrings y comentarios en español). Falta ejecutar la batería completa para dejar evidencia. | Soporta los escenarios de aceptación e incluye comentarios o docstrings en las funciones principales. |
+| D08 | Vídeo de demostración funcional. | **Parcial.** Solo existe el vídeo promocional (`video/InfraScope_promo_v12.mp4`); falta el vídeo con casos de uso reales. | Es accesible y muestra varios casos de prueba relevantes con una versión identificada del proyecto. |
+| D09 | Manual de instalación y despliegue. | **Parcial.** El `README.md` explica el entorno, los datos, el pipeline, el arranque y la API integrada; falta un manual propio y la repetición de la instalación desde cero. | Otra persona del equipo reproduce la instalación y ejecuta la aplicación con los recursos documentados. |
+| D10 | Manual de usuario. | **Pendiente.** Hay documentación técnica del cuadro de mandos, pero no un manual para quien lo usa. | Explica la configuración de escenarios, las vistas, la interpretación, las exportaciones y las limitaciones. |
 
-## Deliverables
+## Variables territoriales
 
-| ID | Deliverable | Acceptance check |
-|---|---|---|
-| D01 | Project specification. | Describes the scope, functional and non-functional requirements, assumptions and acceptance criteria. |
-| D02 | Data-source report. | Identifies each source, retrieval date, licence, coverage and relevant limitations. |
-| D03 | Dashboard report. | Explains the available views, controls and decision-making workflow using the implemented application. |
-| D04 | Data-analysis report. | Presents reproducible analysis, findings and limitations linked to the reviewed datasets. |
-| D05 | Data-visualisation report. | Justifies the selected charts and includes readable figures with sources, units and periods. |
-| D06 | Data management and storage documentation. | Describes the implemented Lake, Warehouse, schemas, data flow and recovery procedure. |
-| D07 | Functional prototype and version-controlled source code. | Supports the agreed acceptance scenarios and includes comments or docstrings for the main functions. |
-| D08 | Functional demonstration video. | Is accessible and demonstrates several relevant test cases using an identified project version. |
-| D09 | Installation and deployment manual. | Allows another teammate to reproduce setup and run the application using documented resources. |
-| D10 | End-user manual. | Explains scenario configuration, views, result interpretation, exports and limitations. |
+Los grupos vienen del enunciado. Cada variable elegida debe vincularse a una fuente, unidad, periodo,
+ámbito geográfico y estado de calidad. Los datos no disponibles y las aproximaciones propuestas
+deben documentarse. El estado se ha deducido de los scripts de `src/` y de `docs/`; no se han
+abierto los datos.
 
-## Territorial variables
+| ID | Grupo | Variables | Estado actual | Verificación |
+|---|---|---|---|---|
+| T01 | Demografía | Población, densidad, tendencias, envejecimiento, paro y nivel educativo. | **Parcial.** Población, superficie, proyección de población y paro (`src/poblacion.py`, `src/municipios_limites.py`, `src/proyeccion_poblacion.py`, `src/paro.py`). Nivel educativo: sin script propio (puede entrar en `factores_extra`, por comprobar). | Comprobar definiciones, unidades, periodos y códigos de municipio. |
+| T02 | Energía | Generación eléctrica disponible, consumo municipal, capacidad de red, subestaciones cercanas, capacidad de transporte y porcentaje renovable. | **Parcial.** Consumo (Datadis, `src/consumo_electrico.py`), renovables (`src/energia.py`), capacidad de acceso y distancia a nudos (`src/red_electrica.py`). | Conservar fechas y alcance de red; distinguir consumo medido de estimado y capacidad publicada de proximidad física. |
+| T03 | Agua | Disponibilidad, consumo municipal, embalses cercanos, estrés hídrico, sequías históricas y calidad del agua. | **Parcial.** Embalses por cuenca y suministro (`src/agua.py`, `src/agua_suministro.py`, `src/cuencas_municipios.py`). **Falta la calidad del agua** (sin datos municipales fiables, según `docs/modelos.md`). | Comprobar unidades, periodos y ámbito; documentar el vínculo entre embalses y municipios. |
+| T04 | Clima | Temperatura media anual, máxima histórica, humedad relativa, días de calor extremo y viento medio. | **Parcial.** Datos de AEMET de unas 29 estaciones con clima corregido por altitud (`src/aemet_limpieza.py`, `src/clima_altitud.py`). Humedad, viento y máxima histórica cubren pocas estaciones; el resto es estimación. | Registrar estación, periodo, unidades, ausentes y método de asignación a municipios. |
+| T05 | Telecomunicaciones | Cobertura de fibra, redes troncales, puntos de intercambio, distancia a nodos y cobertura 5G. | **Parcial.** Cobertura (`src/cobertura.py`) y nodos de Internet (PeeringDB, `factores_extra`). Los cables submarinos no tienen datos municipales fiables. | Comprobar fechas, cobertura y método de distancia; documentar qué respalda cada dato. |
+| T06 | Transporte y logística | Distancia a autovías, puertos y aeropuertos, y accesibilidad logística. | **Parcial.** Aeropuertos (`src/aeropuertos.py`) y modelo de transporte por factor. Comprobar la cobertura de autovías y puertos. | Registrar el punto de referencia y el método (línea recta o ruta). |
+| T07 | Suelo | Precio del suelo industrial, parcelas disponibles, calificación urbanística y riesgos de inundación y sísmico. | **Parcial.** Suelo industrial candidato (`src/suelo.py`) y riesgos (`src/riesgos.py`). **Faltan el precio y la disponibilidad de parcelas y la calificación urbanística.** | Registrar ámbito y fecha; distinguir indicadores municipales de evidencia de parcela. |
+| T08 | Impacto socioeconómico | Empleos creados, inversión inducida, PIB municipal y atracción de empresas. | **Parcial.** Empleo directo (personal del CPD) y datos socioeconómicos municipales (`src/socioeconomico.py`). **El empleo indirecto/inducido no se calcula: no hay un multiplicador con fuente** (`empleo_indirecto = None`). | Distinguir datos observados de impactos estimados; documentar métodos, unidades y supuestos. |
+| T09 | Impacto ambiental | Consumo local adicional de energía y agua, huella de carbono, emisiones indirectas y ocupación del suelo. | **Parcial.** Consumo adicional y emisiones indirectas con factor de REE (`src/simulador.py`). **Falta la ocupación del suelo.** | Comprobar unidades, ámbito y límites del cálculo; evitar contar dos veces el mismo consumo o emisión. |
 
-The following groups come from the assignment. Each selected variable
+## Requisitos no funcionales propuestos
 
-must be linked to a source, unit, period, geographic scope and quality status.
+Son condiciones de aceptación propuestas para revisión del equipo. Apoyan los entregables del
+enunciado y no deben presentarse como requisitos explícitos del profesor.
 
-Unavailable data and proposed approximations require explicit documentation.
-
-| ID | Group | Variables | Verification |
+| ID | Requisito | Estado actual | Comprobación de aceptación |
 |---|---|---|---|
-| T01 | Demographics | Population, population density, demographic trends, ageing rate, unemployment rate and education level. | Check definitions, units, reference periods and municipality codes. Identify estimates and differences in geographic coverage. |
-| T02 | Energy | Available electricity generation, municipal electricity consumption, grid capacity, nearby substations, transmission capacity and renewable energy share. | Preserve source dates and network scope. Distinguish measured consumption from estimates, and available connection evidence from physical proximity to infrastructure. |
-| T03 | Water | Water availability, municipal water consumption, nearby reservoirs, water stress, historical droughts and water quality. | Check units, periods and geographic scope. Document how reservoirs or river basins are linked to municipalities, and identify missing evidence about actual local supply. |
-| T04 | Climate | Annual mean temperature, historical maximum temperature, relative humidity, extreme-heat days and average wind speed. | Record the weather station, observation period, units, missing observations and method used to associate station data with each municipality. |
-| T05 | Telecommunications | Fibre coverage, backbone networks, Internet exchange points, distance to major network nodes and 5G coverage. | Check source dates, geographic coverage and distance methods. Document whether the evidence supports residential coverage, industrial connectivity or only infrastructure proximity. |
-| T06 | Transport and logistics | Distance to motorways, ports and airports, and logistical accessibility. | Record the reference location and distance method. Identify whether distances are straight-line or route-based, and document missing infrastructure coverage. |
-| T07 | Land | Industrial land prices, plot availability, planning classification, flood risk and seismic risk. | Record the spatial scope and source date. Distinguish municipal indicators from parcel-specific evidence, and identify unavailable information about availability or permitted uses. |
-| T08 | Socioeconomic impact | Jobs created, induced investment, municipal GDP and business attraction. | Distinguish observed territorial data from estimated CPD impacts. Document calculation methods, units, periods and assumptions. |
-| T09 | Environmental impact | Additional local energy and water consumption, carbon footprint, indirect emissions and land occupation. | Check units, geographic scope and calculation boundaries. Document emissions factors and avoid counting the same consumption or emissions twice. |
+| NF01 | Instalación reproducible. | **Parcial.** `requirements.txt`, `comprobar_runtime.py` e `instalar_runtime.py`; falta repetir la instalación desde cero. | Otra persona instala y ejecuta con el manual y los recursos documentados. |
+| NF02 | Resultados trazables. | **Parcial.** Catálogos y marcas de fecha en `data/`, semilla común y avisos en los resultados; no hay versión de modelo por resultado. | Un resultado se puede ligar a sus entradas, la versión de datos, la configuración y el modelo. |
+| NF03 | Gestión clara de errores. | **Implementado.** Validación de `CPD` y de hipótesis; los datos ausentes se avisan (por ejemplo, `iniciar.py` y el simulador) en lugar de inventarse. | Las entradas inválidas y los recursos ausentes dan mensajes útiles y un estado de fallo identificable. |
+| NF04 | Resultados coherentes entre vistas. | **Implementado**, pendiente de prueba completa con datos. | Mapa, ranking, detalle y exportación usan el mismo escenario y muestran valores coincidentes. |
+| NF05 | Implementación mantenible. | **Implementado.** Pruebas en `tests/` y docstrings en español. | Las funciones principales tienen responsabilidades documentadas, pruebas y comentarios. |
+| NF06 | Manejo seguro de credenciales. | **Implementado.** `.env` fuera de Git; la clave de AEMET se explica en el README. | Las credenciales necesarias se documentan con ejemplos y no aparecen en archivos versionados. |
 
-## Proposed non-functional requirements
+## Decisiones pendientes de revisión
 
-These are proposed acceptance conditions for team review.
-
-They support the assignment deliverables and must not be presented
-
-as additional requirements explicitly imposed by the teacher.
-
-| ID | Requirement | Acceptance check |
+| ID | Decisión | Quién debe revisarla |
 |---|---|---|
-| NF01 | Reproducible installation. | Another teammate installs and runs the application using the manual and documented resources. |
-| NF02 | Traceable results. | A result can be linked to its inputs, data version, configuration and relevant model version. |
-| NF03 | Clear error handling. | Invalid inputs and missing required resources produce useful messages and an identifiable failure state. |
-| NF04 | Consistent results across views. | The map, ranking, detail views and export refer to the same scenario and show matching values. |
-| NF05 | Maintainable implementation. | Main functions have documented responsibilities, relevant tests and comments or docstrings. |
-| NF06 | Safe handling of credentials. | Required credentials are documented through examples and remain absent from tracked files and delivery evidence. |
+| Q01 | Acordar las dimensiones de viabilidad, los pesos, los perfiles de prioridad y los umbrales de color. | Equipo. |
+| Q02 | Definir qué indicadores ausentes impiden una evaluación y cuáles admiten una estimación documentada. | Equipo. Consultar con el profesor si limita la cobertura del enunciado. |
+| Q03 | Confirmar el objetivo del modelo de ML y si los registros disponibles permiten una evaluación significativa. | Equipo. |
+| Q04 | Definir qué entrada prevalece cuando el consumo o los costes previstos difieren de los calculados. | Equipo. |
+| Q05 | Acordar ingresos, ocupación, tasa de descuento e inflación, y la relación entre vida útil y periodo de evaluación. Además, revisar la inversión de referencia (450 M€) frente al coste de los equipos con precios de lista. | Equipo. |
+| Q06 | Definir la precisión geográfica de las recomendaciones y cómo comunicar las comprobaciones pendientes de parcela, urbanismo y suministro. | Equipo. Consultar con el profesor si la precisión propuesta no basta. |
+| Q07 | Confirmar la fecha de entrega, los formatos, el canal y la duración del vídeo o la defensa. | Profesor o instrucciones oficiales del curso. |
 
-## Decisions pending review
+## Pendiente de cerrar (resumen)
 
-| ID | Decision | Who should review it |
-|---|---|---|
-| Q01 | Agree on the viability dimensions, weights, priority profiles and colour thresholds. | Team. |
-| Q02 | Define which missing indicators prevent an assessment and which may use a documented estimate. | Team. Confirm with the teacher if this limits assignment coverage. |
-| Q03 | Confirm the ML prediction target and whether the available records support meaningful evaluation. | Team. |
-| Q04 | Define which input takes precedence when expected consumption or costs differ from calculated values. | Team. |
-| Q05 | Agree on revenue, occupancy, discount-rate and inflation assumptions, and the relationship between useful life and evaluation period. | Team. |
-| Q06 | Define the geographic precision of recommendations and how to communicate unresolved parcel, planning and supply checks. | Team. Confirm with the teacher if the proposed precision is insufficient. |
-| Q07 | Confirm the submission deadline, required formats, delivery channel and video or defence duration. | Teacher or official course instructions. |
+- EDA y correlaciones propias reproducibles dentro del repositorio (R05, R06, D04, D05).
+- Informe de origen de datos completo (R01, D02).
+- Manual de usuario, manual de instalación propio y vídeo de casos de uso (D08, D09, D10).
+- Variables sin fuente clara: calidad del agua, calificación urbanística, ocupación del suelo y empleo
+  indirecto (sin multiplicador).
+- Verificar con datos reales y registrar la evidencia de ETL, almacén, modelos, simulador y cuadro
+  de mandos.
 
-## Review
+## Revisión
 
-Draft for team review.
+Borrador para revisión del equipo.
 
-- [ ] Check the document against the assignment and rubric.
-
-- [ ] Confirm implementation statuses against the reviewed code.
-
-- [ ] Review proposed validation rules and non-functional requirements.
-
-- [ ] Resolve or explicitly retain the pending decisions.
-
-- [ ] Record the reviewed commit, review date and team agreement.
+- [ ] Comprobar el documento con el enunciado y la rúbrica.
+- [x] Confirmar los estados de implementación con el código revisado (rama `117-latest-improvements`).
+- [ ] Revisar las reglas de validación y los requisitos no funcionales propuestos.
+- [ ] Resolver o mantener de forma explícita las decisiones pendientes.
+- [ ] Registrar el commit revisado, la fecha de revisión y el acuerdo del equipo.

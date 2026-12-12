@@ -99,6 +99,40 @@ finanzas:
   # construcción + equipos en España: 10,2 M$/MW) y los 15 M€/MW del CPD de referencia.
   rango_inversion_meur_mw: [9, 15]
 
+# Desglose de los componentes del CPD: cantidad × precio unitario de los equipos principales.
+# Código: src/componentes_cpd.py. Método y límites: docs/simulacion.md (sección «Desglose de componentes»).
+# El desglose NO se suma a la inversión inicial: es un reparto de una parte de ella (los equipos TI ya
+# están dentro de inversion_inicial_meur) y no cambia el VAN, la TIR ni el payback.
+# Con null, el precio no tiene fuente todavía: el componente sale como «pendiente» y no se inventa ninguna
+# cifra. Los precios rellenados son SUPUESTOS con la fuente, la fecha y sus límites en el comentario.
+# Cantidades de servidores, racks y almacenamiento: salen de cpd_referencia y se escalan con la potencia TI.
+componentes_cpd:
+  # Tipo de cambio: BCE, euro reference rate, 10-12-2026: 1 € = 1,0855 $. Todos los precios en dólares de
+  # abajo se han pasado a euros con ese tipo.
+  # GB de RAM por servidor. SUPUESTO SIN FUENTE PUBLICADA (se buscó y no hay una cifra citable): 256 GB, un
+  # servidor de nube general de gama media. Uno de IA o de alta memoria lleva más (512 GB o más) y la RAM
+  # costaría el doble. Sustituir por una cifra con fuente en cuanto se tenga.
+  ram_gb_por_servidor: 256
+  # Servidor, en € por unidad. SUPUESTO: precio de lista de un Dell PowerEdge R760xs (2U, 2 sockets)
+  # configuración base, 15.957 $ (PCSP, «How Much Does a Server Cost in 2026?», precios del 21-8-2026,
+  # tomados del configurador público de Dell) = 14.700 €. Es precio de lista de un solo servidor: un
+  # comprador de 40.000 unidades pagaría menos, y la configuración base ya trae algo de memoria y disco
+  # (pequeño solape con RAM y almacenamiento).
+  precio_servidor_eur: 14700
+  # RAM, en € por GB. SUPUESTO: CFM (China Flash Market), Weekly Review del 11-11-2026: DDR5 RDIMM de
+  # 64 GB a 1.800 $ en noviembre de 2026 (28,1 $/GB) = 25,91 €/GB. Es un precio de mercado de módulos,
+  # sube un 10-15 % en el cuarto trimestre de 2026 y cambia cada mes.
+  precio_ram_eur_gb: 25.91
+  # Almacenamiento, en € por TB. SUPUESTO: mediana de los discos SATA en stock, 38 $/TB (DatacenterDisk,
+  # «Storage Buyers Reality 2026», datos de Amazon EE. UU. actualizados a diario, consulta del 12-12-2026)
+  # = 35,00 €/TB. Es un listado de tienda con discos duros; no es el precio de una compra a gran escala
+  # ni de discos NVMe (mediana 232 $/TB). 1 PB = 1000 TB.
+  precio_almacenamiento_eur_tb: 35.0
+  # Rack con PDU, en € por unidad. SUPUESTO: tres armarios de 42U con PDU en listados de Amazon EE. UU.,
+  # 991,20 $, 1.079,89 $ y 1.080,00 $ (trackpin.co, noviembre de 2026), media 1.050 $ = 967 €.
+  # Son armarios de oficina: un rack de centro de datos de alta densidad cuesta más. Infravalora.
+  precio_rack_eur: 967
+
 # Viabilidad de Olalla (issues #56 y #87): nota de 0 a 100 por municipio y por provincia, con el
 # sitio recomendado. Código: src/modelos/viabilidad_olalla.py. Método y fórmulas: docs/modelos.md
 viabilidad_olalla:

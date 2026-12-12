@@ -1,9 +1,5 @@
 # Proyecto 3 · Sistema de Predicción de Viabilidad de un CPD
 
-> **Nota sobre el alcance:** esta guía todavía cita `python -m pytest` y `pip install`,
-> incluye instrucciones de despliegue en Render y enlaza documentación antigua. El archivo
-> `src/modelos/modelo_olalla.py` permanece intacto.
-
 Plataforma en Python que puntúa (0–100) la viabilidad de instalar un Centro de
 Procesamiento de Datos en cada municipio español y proyecta su sostenibilidad a 10 años.
 Usa datos públicos reales: AEMET, REE, Datadis, INE, MITMA, SEPE, PeeringDB, OpenStreetMap,
@@ -40,18 +36,33 @@ src/
   cuadro_mandos/              el cuadro de mandos: mapa, tarjetas, menú del proyecto, ranking
                               y estilo; preparar_datos.py saca sus datos de la capa Gold y
                               modelos_reales.py es donde se conectan los modelos (issue #79)
-  simulador.py                energía, agua, emisiones e impacto local del CPD (issue #61),
+  cpd.py, cpd_config.py       el CPD (entradas y validación) y su carga desde config/config.yaml
+  simulador.py                energía, agua, emisiones e impacto local del CPD (issue #61) y su
+                              parte económica: costes, VAN, TIR, ROI y payback (issue #62),
                               ver docs/simulacion.md
+  componentes_cpd.py          desglose de componentes del CPD (servidores, RAM, almacenamiento y
+                              racks) e inversión efectiva, ver docs/simulacion.md
+  previsiones.py              previsiones a 10 años (demanda eléctrica, precio y embalses) con
+                              referencia, Holt-Winters y SARIMA, ver docs/previsiones.md
+  api.py, servir_local.py     API local (FastAPI) y arranque integrado con el dashboard,
+                              ver docs/api-local.md
+  top_sitios.py               Top de sitios de España con los 7 modelos por factor
   red_electrica.py            nudos de la red de transporte de REE, su capacidad de acceso y
                               la distancia de cada municipio al más cercano (issue #71),
                               ver docs/fuentes.md
   validacion_modelos.py       objetivo, división y métricas comunes de los modelos de ML
                               (issue #58), ver docs/modelos.md
-  modelos.py                  pendiente (todavía vacío, ver las issues)
-  modelos/                    un modelo de ML por miembro del equipo (issue #59)
+  modelos.py                  vacío (los modelos están en `modelos/`)
+  modelos/                    modelos de ML y de viabilidad (issues #59, #87 y #115)
+    modelos_por_factor.py     los 7 modelos por factor (uno por factor, módulos en factores/);
+                              su nota es la que usa la web
     modelo_olalla.py          regresión logística de Olalla (issue #87), ver docs/modelos.md
+    modelo_gaussiano.py       candidato gaussiano (Naive Bayes) evaluado con la validación común
+    mejor_sitio.py, red_mercado.py
+                              modelo opcional del mejor sitio de 9 factores
     viabilidad_olalla.py      nota 0-100, color y sitio recomendado por provincia (issues #56 y #87)
-tests/                        tests automáticos (python -m pytest)
+tests/                        tests automáticos (`python -m pytest`)
+video/                        vídeo promocional de InfraScope
 comprobar_datos.py            comprueba que los datos generados están completos y cuadran
 run_pipeline.py               ejecuta descargas, limpiezas, la tabla única y el paso a Parquet
 ```
@@ -245,7 +256,7 @@ eliges otro puerto, y con Ctrl+C se para.
 > (`src/modelos/mejor_sitio.py`, con filtros de red y agua para el CPD) sigue en el código, pero solo
 > se ejecuta con `python run_pipeline.py --mejor-sitio`.
 
-La aplicación utiliza los modelos en modo **Real**. El círculo de perfil permite cambiar el tema.
+La aplicación usa los modelos en modo **Real**. El círculo de perfil permite cambiar el tema. En la ficha de cada municipio hay previsiones de demanda eléctrica, costes y rentabilidad (VAN, payback) y el apartado plegable «Componentes del CPD».
 
 #### Verificar el paquete antes de arrancar
 
@@ -275,27 +286,6 @@ lago. La descarga del ranking se construye en memoria. Si está disponible
 `objetivo_cpd.csv`, la primera ejecución sin caché del clasificador ajusta cinco
 modelos de similitud. La ficha consulta las previsiones ya calculadas.
 
-En la copia limpia de `6f65f44` solo estaban los `.gitkeep` del lago. Los archivos
-reales quedan pendientes de recuperar, por lo que todavía faltan sus tamaños y
-versiones de snapshot, la prueba funcional con datos y la medición de memoria
-con mapa, ficha y clasificador. Con Python 3.13.7, Streamlit 1.68.0 y
-PyArrow 26.0.1, dos ejecuciones nuevas del script del dashboard con AppTest
-mostraron la tarjeta de datos ausentes en 8,94 s y 18,08 s. El servidor local
-mostró la misma tarjeta en el navegador y su proceso Python alcanzó 141,1 MiB
-de memoria residente. Son medidas del camino sin datos, insuficientes para
-decidir si el plan gratuito de Render admite la aplicación.
-
-En `c9d5aa9` se comprobó que las 19 dependencias declaradas estaban
-instaladas y satisfacían `requirements.txt` en un entorno existente.
-Queda pendiente repetir la instalación desde cero. El arranque local con
-Streamlit devolvió HTTP 200 en `/_stcore/health`. La prueba funcional del
-dashboard con todos los datos sigue pendiente.
-
-Las pruebas de cuencas y simulación (`tests/test_cuencas_municipios.py` y
-`tests/test_simulador.py`) dieron 72 aprobadas y 8 omitidas por falta de
-`data/processed/cuencas_municipios.csv`. GeoPandas se instaló en el entorno
-de pruebas para ejecutar las comprobaciones del productor de cuencas.
-
 #### Instalar un paquete versionado
 
 En una copia limpia con las dependencias de `requirements.txt`, instala el
@@ -313,23 +303,7 @@ tipo predeterminado es `definitivo`. Usa `--tipo candidato` exclusivamente
 en una revisión aislada. Conserva el ZIP y sus credenciales de acceso
 fuera de Git.
 
-#### Render
-
-Fija `PYTHON_VERSION=3.13.7`. Durante la compilación, instala
-`requirements.txt`, recupera la versión autorizada del ZIP y pasa su
-huella al instalador. El artefacto conserva los datos para los reinicios.
-Mantén la fuente externa para reconstruir el artefacto en un redespliegue.
-
-```sh
-python -m streamlit run src/dashboard.py --server.address 0.0.0.0 --server.port "$PORT" --server.headless true --browser.gatherUsageStats false
-```
-
-Usa `/_stcore/health` para comprobar que Streamlit escucha. Para aceptar el
-despliegue, comprueba también mapa, ficha, controles y CSV en el navegador,
-mide memoria y tiempo con datos, y repite el arranque tras un reinicio.
-En Render gratuito, las escrituras realizadas durante la ejecución son
-efímeras. Comprueba las cuotas antes de activar el servicio.
-[Documentación de Render sobre el plan gratuito](https://render.com/docs/free).
+#### API local
 
 Si necesitas el dashboard y Swagger en la misma URL, sigue el
 [arranque integrado](docs/api-local.md). Ese arranque requiere
@@ -351,32 +325,46 @@ autorizada por el centro.
 Cómo funciona por dentro (de dónde salen los datos, cómo se calcula la nota, qué enseña cada
 pantalla y cómo se conectan los modelos): [docs/cuadro_mandos.md](docs/cuadro_mandos.md).
 
-### 7. Simulador: energía, agua e impacto local del CPD
+### 7. Simulador: energía, agua, impacto local y rentabilidad del CPD
 
 Calcula, para el CPD de referencia de `config/config.yaml` (sección `cpd_referencia`), el
 consumo anual de energía (TI y total con el PUE), el agua de refrigeración (con el WUE), las
-emisiones indirectas y el peso de ese consumo sobre la luz y el agua de cada municipio.
-`python run_pipeline.py` lo ejecuta al final, o a mano con:
+emisiones indirectas y el peso de ese consumo sobre la luz y el agua de cada municipio. Además
+estima los **costes anuales** (electricidad, agua, personal y mantenimiento) y los indicadores de
+rentabilidad a 10 años: **VAN, TIR, ROI y payback**, con un análisis de sensibilidad.
+`src/componentes_cpd.py` añade el **desglose de componentes** (servidores, RAM, almacenamiento y
+racks) y la inversión efectiva: si los equipos cuestan más que la inversión declarada, esta se
+sube a ese coste. `python run_pipeline.py` lo ejecuta al final, o a mano con:
 
 ```powershell
 python -m src.simulador                      # o: python run_pipeline.py --solo simulador
-python -m pytest tests/test_simulador.py     # tests del simulador
+python -m src.componentes_cpd                # desglose de componentes del CPD de referencia
+python -m pytest tests/test_simulador.py tests/test_componentes_cpd.py   # tests
 ```
 
-Las hipótesis que no son del CPD (utilización, horas equivalentes de la fotovoltaica y la
-eólica propias y tolerancia entre consumo declarado y calculado) están en la sección
-`simulador` de `config/config.yaml`. El impacto por municipio necesita los Parquet de
-`data/silver/`; si faltan, el simulador lo avisa y solo muestra el balance.
+Las hipótesis que no son del CPD están en `config/config.yaml`: `simulador` (utilización, horas
+equivalentes de la fotovoltaica y la eólica propias y tolerancia entre consumo declarado y
+calculado), `finanzas` (horizonte, tasa de descuento, precios, ocupación) y `componentes_cpd`
+(cantidades y precios unitarios). Todos los precios son **supuestos con su fuente en el
+comentario**; los que no tienen fuente están en `null` y el simulador lo avisa en vez de
+inventarlos. El impacto por municipio necesita los Parquet de `data/silver/`; si faltan, el
+simulador lo avisa y solo muestra el balance.
 
-Fórmulas, fuentes y límites: [docs/simulacion.md](docs/simulacion.md). Comprobaciones a mano:
+> **Resultado a tener en cuenta.** Con los precios de lista de `config.yaml`, 40.000 servidores
+> cuestan más que los 450 M€ de inversión de referencia, así que la inversión efectiva sube y el VAN
+> a 10 años sale negativo. No es un fallo del cálculo: es una incoherencia entre los datos de
+> referencia y los precios de lista, pendiente de revisar por el equipo (ver
+> [docs/simulacion.md](docs/simulacion.md)). Tampoco hay un multiplicador con fuente para el empleo
+> indirecto, y los GB de RAM por servidor (256) son un supuesto sin fuente.
+
+Fórmulas, fuentes y límites: [docs/simulacion.md](docs/simulacion.md). Comprobaciones a mano del balance:
 [docs/evidencias/P12.md](docs/evidencias/P12.md).
 
 Cómo comprobar que funciona:
 
 | Orden | Qué tiene que salir |
 |---|---|
-| `python -m src.simulador` | Con el CPD de referencia: 183.960 MWh de energía TI, 248.346 MWh de energía total, 220.752 m³/año de agua (604.800 L/día) y unas 28.615 tCO2, sin avisos. Debajo, los municipios donde el CPD pesa menos y 2 sin dato de luz (Ceuta y Melilla) |
-| `python -W error -m src.simulador` | Lo mismo, pero cualquier aviso se convierte en error: si termina sin `Traceback`, no hay avisos |
+| `python -m src.simulador` | Con el CPD de referencia: 183.960 MWh de energía TI, 248.346 MWh de energía total, 220.752 m³/año de agua (604.800 L/día) y unas 28.615 tCO2. Después, los costes y los indicadores financieros (VAN, TIR, ROI, payback) con los avisos que correspondan, y los municipios donde el CPD pesa menos |
 | `python run_pipeline.py --solo simulador` | Al final, `<<< simulador: OK` y `Resumen: 1/1 scripts correctos` |
 | `python -m pytest tests/test_simulador.py -v` | Todos los tests en `PASSED` |
 
@@ -470,6 +458,38 @@ provincias. Pesos, indicadores y colores se cambian en `config/config.yaml`
 (`viabilidad_olalla`). Fórmulas, leyenda y datos que faltan:
 [docs/modelos.md](docs/modelos.md#viabilidad-por-provincia-del-modelo-de-olalla-issues-56-y-87).
 Comprobaciones: [docs/evidencias/P10_olalla.md](docs/evidencias/P10_olalla.md).
+
+### 11. Previsiones a 10 años
+
+`src/previsiones.py` prepara series mensuales de la demanda eléctrica, el precio de la electricidad
+y el llenado de embalses, las prevé a 120 meses con tres modelos (línea base de referencia,
+Holt-Winters y SARIMA), elige el mejor por su error en un periodo de prueba cronológico (MAE, RMSE
+y MAPE) y deja el resultado en `data/gold/previsiones*.parquet`, que lee la ficha del cuadro de
+mandos. Se ejecuta con:
+
+```powershell
+python -m src.previsiones                    # o: python run_pipeline.py --solo previsiones
+python -m pytest tests/test_previsiones.py   # tests
+```
+
+Necesita los datos históricos de REE y MITECO de `data/raw/`. Método, salidas y límites:
+[docs/previsiones.md](docs/previsiones.md). La issue #60 sigue abierta hasta tener datos
+históricos verificados.
+
+## Qué falta (ver docs/requisitos.md)
+
+El estado de cada requisito del enunciado está en [docs/requisitos.md](docs/requisitos.md). Lo que
+todavía falta:
+
+- Análisis exploratorio (EDA) y correlaciones propias y reproducibles.
+- Informe completo de origen de los datos (hoy solo están documentadas la red eléctrica y el suelo
+  industrial en [docs/fuentes.md](docs/fuentes.md)).
+- Manual de usuario, manual de instalación propio y vídeo de casos de uso (el de `video/` es el
+  promocional).
+- Variables sin fuente clara: calidad del agua, calificación urbanística, ocupación del suelo y
+  empleo indirecto (sin multiplicador con fuente).
+- Verificar con los datos reales, y dejar la evidencia, de ETL, almacén de datos, modelos,
+  simulador y cuadro de mandos.
 
 ## Cómo trabajamos (issues, ramas y pull requests)
 
