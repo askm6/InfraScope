@@ -13,6 +13,7 @@ import streamlit as st
 from src.cuadro_mandos import componentes as ui
 from src.cuadro_mandos import datos
 from src.cuadro_mandos import estado
+from src.cuadro_mandos import mapa
 from src.cuadro_mandos import modelos_reales
 from src.cuadro_mandos.datos import c
 from src.cuadro_mandos.estilo import Estilo, TRAMOS_CLASE, UMBRAL_MUY, UMBRAL_RESERVAS
@@ -458,6 +459,11 @@ def _embalses_cuenca(embalses, codigo_provincia=None):
 def _otros_sitios(proyecto, codigo, elegido, estilo):
     tabla = datos.municipios_de(proyecto, codigo).sort_values(
         ["apto", "nota", "codigo_ine"], ascending=[False, False, True])
+    # El municipio recomendado (el mismo que se pinta en el mapa) va el primero; el resto sigue por nota.
+    recomendado = mapa._recomendado(tabla[tabla["apto"]])
+    if recomendado is not None:
+        tabla = pd.concat([tabla[tabla["codigo_ine"] == recomendado],
+                           tabla[tabla["codigo_ine"] != recomendado]])
     ui.html(ui.seccion(tr("Municipios de la provincia")))
     busqueda = st.text_input(tr("Buscar municipio"), placeholder=tr("Escribe un nombre"),
                              key=f"buscar_municipio_{codigo}")
@@ -479,6 +485,8 @@ def _otros_sitios(proyecto, codigo, elegido, estilo):
         else:
             clase, etiqueta = COLOR_NOTA["ROJO"]
         subtitulo = tr("Puesto {puesto} de España", puesto=m["ranking"])
+        if m["codigo_ine"] == recomendado:
+            subtitulo = tr("Recomendado · puesto {puesto} de España", puesto=m["ranking"])
         if m["codigo_ine"] == elegido:
             subtitulo = tr("Viendo ahora")
         ui.fila_pulsable(m["codigo_ine"],
