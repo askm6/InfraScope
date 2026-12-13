@@ -264,15 +264,11 @@ def unir_modelo(municipios, modelo):
 
 
 def ranking_provincias(tabla):
-    """Ranking de provincias con la regla del modelo de Olalla (viabilidad_olalla.por_provincia): el
-    municipio recomendado es el de mejor nota que tiene suelo industrial registrado; si ninguno lo tiene,
-    el de mejor nota. Mismas columnas que contrato.ranking_provincias."""
-    if "superficie_industrial_ha" not in tabla:
-        return c.ranking_provincias(tabla)
+    """Ranking de provincias: el municipio recomendado es el de mejor nota entre los aptos de la provincia.
+    Mismas columnas que contrato.ranking_provincias."""
+    # Ya NO se exige suelo industrial registrado para recomendar un municipio (antes sí): candidatos = aptos.
     aptos = tabla[tabla["apto"]]
-    con_suelo = aptos["superficie_industrial_ha"].fillna(0) > 0
-    provincia_con_suelo = con_suelo.groupby(aptos["codigo_provincia"]).transform("any")
-    candidatos = aptos[con_suelo | ~provincia_con_suelo]
+    candidatos = aptos
     ranking = c.ranking_provincias(candidatos).drop(columns=["n_aptos", "nota_media"])
     resumen = aptos.groupby("codigo_provincia").agg(n_aptos=("codigo_ine", "size"), nota_media=("nota", "mean"))
     ranking = ranking.merge(resumen, on="codigo_provincia")

@@ -495,14 +495,10 @@ def _capas_elegido(fila, numero, estilo):
 
 
 def _recomendado(aptos):
-    """Código INE del sitio recomendado de la provincia: el de mejor nota con suelo industrial registrado (la misma
-    regla que modelos_reales.ranking_provincias); si ninguno tiene suelo, el de mejor nota. None si no hay aptos."""
+    """Código INE del sitio recomendado de la provincia: el apto de mejor nota (la misma regla que
+    modelos_reales.ranking_provincias). Ya no se exige suelo industrial registrado. None si no hay aptos."""
     if aptos.empty:
         return None
-    if "superficie_industrial_ha" in aptos:
-        con_suelo = aptos[aptos["superficie_industrial_ha"].fillna(0) > 0]
-        if not con_suelo.empty:
-            aptos = con_suelo
     return aptos.sort_values("nota", ascending=False).iloc[0]["codigo_ine"]
 
 
