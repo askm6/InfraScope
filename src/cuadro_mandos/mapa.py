@@ -494,13 +494,38 @@ def _capas_elegido(fila, numero, estilo):
     return capas
 
 
+def _recomendado(aptos):
+    """Código INE del sitio recomendado de la provincia: el de mejor nota con suelo industrial registrado (la misma
+    regla que modelos_reales.ranking_provincias); si ninguno tiene suelo, el de mejor nota. None si no hay aptos."""
+    if aptos.empty:
+        return None
+    if "superficie_industrial_ha" in aptos:
+        con_suelo = aptos[aptos["superficie_industrial_ha"].fillna(0) > 0]
+        if not con_suelo.empty:
+            aptos = con_suelo
+    return aptos.sort_values("nota", ascending=False).iloc[0]["codigo_ine"]
+
+
+def _capa_recomendado(contornos, recomendado, estilo):
+    """El municipio recomendado, relleno en amarillo (dorado) para que se vea de un vistazo en el mapa."""
+    datos = contornos[contornos["codigo_ine"] == recomendado][["contorno"]]
+    return pdk.Layer("PolygonLayer", data=datos, id="recomendado", get_polygon="contorno", stroked=True,
+                     get_fill_color=[*estilo.paleta.torre_mejor[:3], 190], get_line_color=[*estilo.paleta.torre_mejor[:3], 255],
+                     line_width_min_pixels=2, pickable=False)
+
+
 def capas_provincia(tabla, contornos, contorno_provincia, fila, estilo, cuantos, hueco):
     """Todo lo de la provincia elegida: municipios, contornos, pueblos, mejores sitios y el elegido."""
-    top = tabla[tabla["apto"]].head(cuantos)
+    aptos = tabla[tabla["apto"]]
+    recomendado = _recomendado(aptos)
+    # El sitio recomendado (mejor nota con suelo industrial) va el primero: es el n.º 1 dorado del mapa
+    top = pd.concat([aptos[aptos["codigo_ine"] == recomendado],
+                     aptos[aptos["codigo_ine"] != recomendado]]).head(cuantos) if recomendado else aptos.head(cuantos)
     numero_de = dict(zip(top["codigo_ine"], range(1, len(top) + 1)))
     ocupados = list(zip(top["longitud"], top["latitud"])) + [(fila["longitud"], fila["latitud"])]
     elegido = contornos[contornos["codigo_ine"] == fila["codigo_ine"]]
-    return [_capa_municipios(tabla, contornos, estilo), _capa_rayas(tabla, contornos, _caja(contornos), estilo, hueco),
+    return [_capa_municipios(tabla, contornos, estilo), _capa_recomendado(contornos, recomendado, estilo),
+            _capa_rayas(tabla, contornos, _caja(contornos), estilo, hueco),
             _borde(contorno_provincia, "borde_provincia", estilo, 2),
             _borde(elegido, "borde_elegido", estilo, 2.5), *_capas_pueblos(tabla, ocupados, estilo),
             *_capas_puestos(top, estilo), *_capas_elegido(fila, numero_de.get(fila["codigo_ine"]), estilo)]
